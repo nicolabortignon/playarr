@@ -56,6 +56,10 @@ public final class AppModel {
     @ObservationIgnored private let makeSession: SessionFactory
     /// Hands the widgets who's signed in and what to show (plan 11); none in the demo and UI tests.
     @ObservationIgnored let widgets: WidgetPublisher?
+    /// Gives Siri the active account's playlist and mix names (plan 12); set by the app, none in the demo and UI tests.
+    @ObservationIgnored public var siriNames: SiriNames?
+    /// The account Siri was last given the names of (`.some(nil)`: nobody's); nil until it's first told.
+    @ObservationIgnored private var namedForSiri: AccountKey??
 
     public init(
         store: ServerStore, browser: ServerBrowser, appVersion: AppVersion, device: DeviceInfo,
@@ -138,6 +142,7 @@ public final class AppModel {
         let record = store.activeAccount.flatMap { $0.signedIn ? $0 : nil }
         // Every time, not only when the session changes: a session that failed to open signs out with none opened.
         widgets?.listening(as: record, on: record.flatMap { store.server($0.serverId)?.name })
+        defer { tellSiri() }
         guard record?.key != session?.key else { return }
         session?.close()
         session = nil
@@ -167,6 +172,15 @@ public final class AppModel {
         } catch {
             sessionFailure = Self.reason(error)
         }
+    }
+
+    /// Gives Siri the names of the session open now (none: clears them), only when that's another account than it
+    /// was last given: `syncSession()` runs before each App Intent too.
+    private func tellSiri() {
+        guard let siriNames, namedForSiri != .some(session?.key) else { return }
+        namedForSiri = .some(session?.key)
+        let session = session
+        Task { await siriNames.update(session: session) }
     }
 
     /// What a session that couldn't open says under "The needle skipped.".
