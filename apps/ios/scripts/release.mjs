@@ -139,14 +139,16 @@ async function uploadBuild(cfg, app) {
     if (!existsSync(ipa)) fail(`The export finished without ${ipa}.`);
 
     // The archive is unsigned, so the entitlements come from the export's signing: a build whose app or widgets lost
-    // the App Group would install fine and show empty widgets.
-    step('Checking the app and its widgets share the App Group');
+    // the App Group would install fine and show empty widgets, and one without Siri would never hear "Play … on Playarr".
+    step("Checking the app's entitlements (App Group, Siri)");
     const unpacked = join(tmp, 'unpacked');
     execFileSync('ditto', ['-x', '-k', ipa, unpacked]);
     const bundle = join(unpacked, 'Payload', 'Playarr.app');
     const signed = { 'Playarr.app': bundle, 'PlayarrWidgets.appex': join(bundle, 'PlugIns', 'PlayarrWidgets.appex') };
-    const missing = withoutAppGroup(Object.fromEntries(Object.entries(signed).map(([name, path]) => [name, sh('codesign', ['-d', '--entitlements', '-', '--xml', path])])));
+    const entitlements = Object.fromEntries(Object.entries(signed).map(([name, path]) => [name, sh('codesign', ['-d', '--entitlements', '-', '--xml', path])]));
+    const missing = withoutAppGroup(entitlements);
     if (missing.length) fail(`${missing.join(' and ')} signed without the App Group ${APP_GROUP}: register it for both bundle ids in the developer portal (Identifiers → App Groups), then try again.`);
+    if (withoutSiri(entitlements['Playarr.app'])) fail('Playarr.app signed without Siri: turn on SiriKit for the app\'s bundle id in the developer portal (Identifiers → Capabilities), then try again.');
 
     step('Uploading to App Store Connect');
     // altool reads the key from ~/.appstoreconnect/private_keys/AuthKey_<id>.p8, where config() found it.
@@ -181,6 +183,11 @@ export function withoutAppGroup(entitlements) {
   return Object.entries(entitlements)
     .filter(([, xml]) => !xml.includes(`<string>${APP_GROUP}</string>`))
     .map(([name]) => name);
+}
+
+/** Whether the app's entitlements (as `codesign --xml` prints them) lack Siri (plan 12; Config/Playarr.entitlements). */
+export function withoutSiri(xml) {
+  return !/<key>com\.apple\.developer\.siri<\/key>\s*<true\/>/.test(xml);
 }
 
 /** Export options for an App Store build: cloud-managed signing, written to an .ipa for altool to upload. */

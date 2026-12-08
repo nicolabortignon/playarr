@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup } from './release.mjs';
+import { APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutSiri } from './release.mjs';
 
 test('whatsNew lists the commit subjects, without merges', () => {
   assert.equal(
@@ -41,6 +41,13 @@ test('withoutAppGroup names the signed bundles that lack the App Group', () => {
   assert.deepEqual(withoutAppGroup({ 'Playarr.app': group, 'PlayarrWidgets.appex': group }), []);
   assert.deepEqual(withoutAppGroup({ 'Playarr.app': group, 'PlayarrWidgets.appex': '<dict/>' }), ['PlayarrWidgets.appex']);
   assert.deepEqual(withoutAppGroup({ 'Playarr.app': other, 'PlayarrWidgets.appex': group }), ['Playarr.app']);
+});
+
+test('withoutSiri tells an app signed without the Siri capability (plan 12)', () => {
+  assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key><true/></dict>'), false);
+  assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key>\n\t<true/></dict>'), false);
+  assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key><false/></dict>'), true);
+  assert.equal(withoutSiri('<dict/>'), true);
 });
 
 test('uploadNeeded uploads a newer build only: one already there, or older than the last, is nothing to do', () => {
