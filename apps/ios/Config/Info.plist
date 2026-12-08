@@ -37,6 +37,10 @@
 		<string>INUpdateMediaAffinityIntent</string>
 		<string>INAddMediaIntent</string>
 	</array>
+	<key>INSupportedMediaCategories</key>
+	<array>
+		<string>INMediaCategoryMusic</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
