@@ -13,6 +13,12 @@ public struct QuickPlay {
     case nothingPlaying
     /// The library has nothing to pick from yet.
     case emptyLibrary
+    /// A download asked for (Siri, the car's Downloads) isn't on this device.
+    case notDownloaded
+    /// What Siri heard isn't in the library, or a playlist has no songs left in it.
+    case notFound(String)
+    /// The server's out of reach and nothing downloaded answers.
+    case unreachable
     case server(String)
 
     public var errorDescription: String? {
@@ -21,23 +27,29 @@ public struct QuickPlay {
       case .noFavorites: "No hearts yet."
       case .nothingPlaying: "Nothing playing."
       case .emptyLibrary: "Nothing to play yet: add some music to the library first."
+      case .notDownloaded: "Not downloaded on this device."
+      case .notFound(let name): "Couldn't find \(name) in your library."
+      case .unreachable: "Can't reach your server."
       case .server(let message): message
       }
     }
   }
 
   let session: AccountSession?
+  /// What's downloaded to this device: the session's downloads unless a test says otherwise.
+  let downloads: @MainActor () -> [PinnedDownload]
 
-  public init(session: AccountSession?) {
+  public init(session: AccountSession?, downloads: (@MainActor () -> [PinnedDownload])? = nil) {
     self.session = session
+    self.downloads = downloads ?? { session?.player.downloads.downloads ?? [] }
   }
 
-  /// Favorites, in order, as the Favorites page's Play.
-  public func playFavorites() async throws(Failure) {
+  /// Favorites, in order unless `shuffle`, as the Favorites page's Play and Shuffle.
+  public func playFavorites(shuffle: Bool = false) async throws(Failure) {
     let session = try signedIn()
     let favorites = try await ask(session) { try await $0.send(API.Favorites.list()) }
     guard !favorites.isEmpty else { throw .noFavorites }
-    session.player.play(favorites.map(\.track), source: PlaySource(label: "Favorites", href: "/favorites"))
+    session.player.play(favorites.map(\.track), source: PlaySource(label: "Favorites", href: "/favorites"), shuffle: shuffle)
   }
 
   /// Home's Feeling lucky: 15 songs put together on the server now, starting from one that suits the hour; `mix`, the
@@ -62,11 +74,11 @@ public struct QuickPlay {
     await session.actions.startRadio(track)
   }
 
-  /// An album from the start, as its page's Play (a widget's Jump back in).
-  public func playAlbum(_ id: Int) async throws(Failure) {
+  /// An album from the start, as its page's Play (a widget's Jump back in), or shuffled.
+  public func playAlbum(_ id: Int, shuffle: Bool = false) async throws(Failure) {
     let session = try signedIn()
     let album = try await ask(session) { try await $0.send(API.Library.album(id: id)) }
-    session.player.play(album.tracks, source: PlaySource(label: album.title, href: "/albums/\(id)"))
+    session.player.play(album.tracks, source: PlaySource(label: album.title, href: "/albums/\(id)"), shuffle: shuffle)
   }
 
   /// A mix from the start, as its page's Play (a widget's Made for you).
@@ -81,18 +93,18 @@ public struct QuickPlay {
   public func next() throws(Failure) { try playing().next() }
   public func previous() throws(Failure) { try playing().previous() }
 
-  private func playing() throws(Failure) -> Player {
+  func playing() throws(Failure) -> Player {
     let session = try signedIn()
     guard session.player.queue.currentTrack != nil else { throw .nothingPlaying }
     return session.player
   }
 
-  private func signedIn() throws(Failure) -> AccountSession {
+  func signedIn() throws(Failure) -> AccountSession {
     guard let session else { throw .signedOut }
     return session
   }
 
-  private func ask<T: Sendable>(_ session: AccountSession, _ call: @Sendable (any APISending) async throws -> T) async throws(Failure) -> T {
+  func ask<T: Sendable>(_ session: AccountSession, _ call: @Sendable (any APISending) async throws -> T) async throws(Failure) -> T {
     do {
       return try await call(session.api)
     } catch {

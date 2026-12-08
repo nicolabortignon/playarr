@@ -1,0 +1,115 @@
+import Foundation
+import PlayarrAPI
+import PlayarrPlayer
+import Testing
+@testable import PlayarrUI
+
+@MainActor @Suite struct QuickPlayChoiceTests {
+  @Test func playsAnAlbumAPlaylistAndAnArtistShuffled() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/playlists/\(Demo.playlist.id)", Listening.playlist(Demo.playlist.id, Demo.playlist.name, items: Listening.three))
+    let session = demoSession(api: api)
+    let quick = QuickPlay(session: session)
+
+    try await quick.play(.album(id: Demo.mezzanine.id, title: "Mezzanine", artist: "Massive Attack", shuffle: false))
+    #expect(session.player.queue.queue.map(\.title) == Demo.mezzanineTracks.map(\.title))
+    #expect(!session.player.queue.shuffle)
+    #expect(session.player.queue.source == PlaySource(label: "Mezzanine", href: "/albums/\(Demo.mezzanine.id)"))
+
+    try await quick.play(.artist(id: Demo.artist.id, name: Demo.artist.name))
+    #expect(Set(session.player.queue.queue.map(\.title)) == Set((Demo.mezzanineTracks + Demo.protectionTracks).map(\.title)))
+    #expect(session.player.queue.shuffle)
+    #expect(session.player.queue.source == PlaySource(label: Demo.artist.name, href: "/artists/\(Demo.artist.id)"))
+
+    try await quick.play(.playlist(id: Demo.playlist.id, name: Demo.playlist.name, shuffle: false))
+    #expect(session.player.queue.queue.map(\.title) == ["Angel", "Risingson", "Inertia Creeps"])
+    #expect(session.player.queue.source == PlaySource(label: Demo.playlist.name, href: "/playlists/\(Demo.playlist.id)"))
+  }
+
+  @Test func aSongPlaysThenItsRadio() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.on(.post, "/api/radio", Demo.protectionTracks)
+    let session = demoSession(api: api)
+    let angel = Demo.mezzanineTracks[0]
+    try await QuickPlay(session: session).play(.song(angel))
+    #expect(session.player.queue.currentTrack == angel)
+    #expect(session.player.queue.queue.map(\.title) == ["Angel", "Protection", "Karmacoma"])
+    #expect(session.player.queue.source?.label == "\(angel.title) radio")
+  }
+
+  @Test func radioFromTheSongPlaying() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.on(.post, "/api/radio", Demo.protectionTracks)
+    let session = demoSession(api: api)
+    session.player.play(Demo.dummyTracks)
+    try await QuickPlay(session: session).play(.radioFromCurrent)
+    #expect(session.player.queue.source?.label == "Mysterons radio")
+  }
+
+  @Test func favoritesInOrderOrShuffledAndResume() async throws {
+    let session = demoSession()
+    try await QuickPlay(session: session).play(.favorites(shuffle: false))
+    #expect(!session.player.queue.shuffle)
+    #expect(session.player.queue.source == PlaySource(label: "Favorites", href: "/favorites"))
+    try await QuickPlay(session: session).play(.favorites(shuffle: true))
+    #expect(session.player.queue.shuffle)
+    session.player.setPlaying(false)
+    try await QuickPlay(session: session).play(.resume)
+    #expect(session.player.queue.playing)
+  }
+
+  @Test func feelingLuckyAndAMix() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/mixes/vibes", Listening.mix(tracks: Demo.dummyTracks))
+    let session = demoSession(api: api)
+    try await QuickPlay(session: session).play(.feelingLucky)
+    #expect(session.player.queue.source == PlaySource(label: "Feeling lucky · Evening: warm", href: "/"))
+    try await QuickPlay(session: session).play(.mix(key: "vibes", title: "Your vibes"))
+    #expect(session.player.queue.queue.map(\.title) == Demo.dummyTracks.map(\.title))
+    #expect(session.player.queue.source == PlaySource(label: "Your vibes", href: "/mixes/vibes"))
+  }
+
+  @Test func aDownloadPlaysItsKeptSongs() async throws {
+    let session = demoSession()
+    let pin = PinnedDownload(
+      key: PinnedDownload.Key.album(Demo.dummy.id), title: "Dummy", href: "/albums/\(Demo.dummy.id)", tracks: Demo.dummyTracks)
+    try await QuickPlay(session: session, downloads: { [pin] }).play(.download(key: pin.key, title: "Dummy", shuffle: false))
+    #expect(session.player.queue.queue.map(\.title) == Demo.dummyTracks.map(\.title))
+    #expect(session.player.queue.source == PlaySource(label: "Dummy", href: pin.href))
+  }
+
+  @Test func saysWhyItCant() async {
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/playlists/5", Listening.playlist(5, "Road trip", items: [Listening.item(1, nil)]))
+    let session = demoSession(api: api)
+    await #expect(throws: QuickPlay.Failure.signedOut) { try await QuickPlay(session: nil).play(.favorites(shuffle: true)) }
+    await #expect(throws: QuickPlay.Failure.nothingPlaying) { try await QuickPlay(session: session).play(.resume) }
+    await #expect(throws: QuickPlay.Failure.nothingPlaying) { try await QuickPlay(session: session).play(.radioFromCurrent) }
+    await #expect(throws: QuickPlay.Failure.notDownloaded) {
+      try await QuickPlay(session: session, downloads: { [] }).play(.download(key: "album:9", title: "Gone", shuffle: false))
+    }
+    await #expect(throws: QuickPlay.Failure.notFound("Road trip")) {
+      try await QuickPlay(session: session).play(.playlist(id: 5, name: "Road trip", shuffle: false))
+    }
+    api.fail(.get, "/api/artists/7/tracks", status: 500, "Lidarr is down")
+    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) {
+      try await QuickPlay(session: session).play(.artist(id: 7, name: "Massive Attack"))
+    }
+  }
+
+  @Test func failuresSpeak() {
+    #expect(QuickPlay.Failure.notDownloaded.errorDescription == "Not downloaded on this device.")
+    #expect(QuickPlay.Failure.notFound("Mezzanine").errorDescription == "Couldn't find Mezzanine in your library.")
+    #expect(QuickPlay.Failure.unreachable.errorDescription == "Can't reach your server.")
+  }
+
+  @Test func spokenTitles() {
+    let album = QuickPlay.Choice.album(id: 1, title: "Mezzanine", artist: "Massive Attack", shuffle: false).spoken
+    #expect(album.title == "Mezzanine" && album.artist == "Massive Attack")
+    let song = QuickPlay.Choice.song(Demo.mezzanineTracks[0]).spoken
+    #expect(song.title == "Angel" && song.artist == "Massive Attack")
+    #expect(QuickPlay.Choice.feelingLucky.spoken.title == "Feeling lucky")
+    #expect(QuickPlay.Choice.favorites(shuffle: true).spoken.title == "Favorites")
+    #expect(QuickPlay.Choice.download(key: "album:80", title: "Dummy", shuffle: false).spoken.artist == nil)
+  }
+}
