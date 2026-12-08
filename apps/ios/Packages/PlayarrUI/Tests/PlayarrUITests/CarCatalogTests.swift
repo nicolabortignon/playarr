@@ -340,6 +340,7 @@ import Testing
     #expect(CarCatalog.empty(.albums) == "Your crates are empty.")
     #expect(CarCatalog.empty(.artist(id: 7, name: "Massive Attack")) == "Nothing by Massive Attack here yet.")
     #expect(CarCatalog.failed == "The needle skipped.")
+    #expect(CarCatalog.nothingUpNext == "The deck’s empty.")
     // Never asks the driver to pick up the phone.
     for list in CarList.allNamed {
       #expect(!CarCatalog.empty(list).localizedCaseInsensitiveContains("iphone"))

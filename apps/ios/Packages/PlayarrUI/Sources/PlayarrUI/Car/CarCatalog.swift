@@ -104,6 +104,9 @@ public enum CarCatalog {
   /// A list that couldn't load, in place of its empty view.
   public static let failed = PageLines.failed
 
+  /// Now Playing's Up Next with nothing coming up.
+  public static let nothingUpNext = PageLines.queue.title
+
   /// Whether `row` plays what's playing now (`source`, the queue's): an album, mix, playlist or download, told by the
   /// address it plays from. Feeling lucky, Favorites, Resume and the lists a row opens never are.
   public static func isPlaying(_ row: CarRow, source: PlaySource?, downloads: [PinnedDownload]) -> Bool {
