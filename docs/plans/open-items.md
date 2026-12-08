@@ -8,6 +8,7 @@ Everything known to be unfinished, one line each, with where it came from. Gathe
 
 - Signing in again with Face ID on iOS, plan 10: agreed 2026-11-20, not built. *([2026-11-20-10-face-id-sign-in.md](2026-11-20-10-face-id-sign-in.md))*
 - iOS widgets, plan 11: built (Quick play, Jump back in, Made for you, Now Playing, the Feeling lucky control); the [device checks](2026-11-05-ios-device-checklist.md#widgets-plan-11) are left. *([2026-11-20-11-ios-widgets.md](2026-11-20-11-ios-widgets.md))*
+- CarPlay and Siri, plan 12: agreed 2026-12-08; the CarPlay entitlement requested from Apple the same day. *([2026-12-08-12-carplay-and-siri.md](2026-12-08-12-carplay-and-siri.md))*
 - App Store launch: the user's decisions, the privacy and support pages, the screenshots, the CI release job, a dry run, the submission. *([2026-11-03-ios-phase11-app-store.md](2026-11-03-ios-phase11-app-store.md))*
 - Checks on a real iPhone, iPad and iPhone Duo: sideways, iPad keyboard, pointer, drag, narrow windows, restoration, VoiceOver, Siri, the Duo's hinge, offline, the server settings panels. *([2026-11-05-ios-device-checklist.md](2026-11-05-ios-device-checklist.md))*
 - iOS offline, in the simulator: a playlist download fetching its transitions (needs analysed music for the beats), playing offline with skipped songs (needs the network off), resuming a download after quitting from the switcher (needs a download slow enough to interrupt). An album's download, Library → Downloads and lowering Keep up to are checked by `make -C apps/ios offline-check` (2026-11-16). *(ios-status, phase 7)*
@@ -40,7 +41,7 @@ Everything known to be unfinished, one line each, with where it came from. Gathe
 
 - iPhone Duo App Store screenshots, required from April 2027 for apps built with the iOS 27.1 SDK. *(phase 11, "Not in this phase")*
 - Accessibility Nutrition Labels on the App Store, once the device checks pass. *(phase 11, "Not in this phase")*
-- Mac and CarPlay. *(iOS app design)*
+- Mac. *(iOS app design; CarPlay is plan 12)*
 - Seeking inside a DJ transition abandons the mix rather than seeking within it. *(phase 5)*
 - Automatic quality on a real phone and a real poor connection (the step down was tested with a stream that runs dry, the speed with a stub server): how soon it steps down, and whether 1.3 times the bitrate is the right room. An encode the server can't make or is too busy for (502, 503) still plays the song's own file, which on a poor connection may be worse than waiting. *(automatic quality, 2026-11-16)*
 - Mix colors drawn in Display P3 rather than sRGB (optional; today's washes fit in sRGB). *(phase 6 next steps)*
