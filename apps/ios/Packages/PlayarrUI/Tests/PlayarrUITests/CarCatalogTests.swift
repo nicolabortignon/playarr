@@ -110,7 +110,8 @@ import Testing
 
   @Test func mixesSplitMadeForYouFromMoods() throws {
     var withMoods = shelves
-    withMoods.mixes = [Demo.mix, mood(.chill, "Chill"), mood(.focus, "Deep focus"), mood(.energy, "Energy boost"), mood(.winddown, "Wind down")]
+    // Moods in the server's own order: the car lists them Chill, Deep focus, Energy boost, Wind down.
+    withMoods.mixes = [mood(.winddown, "Wind down"), Demo.mix, mood(.energy, "Energy boost"), mood(.chill, "Chill"), mood(.focus, "Deep focus")]
     let mixes = try tab(.mixes, withMoods)
     #expect(mixes.sections.map(\.title) == ["Made for you", "Moods"])
     guard case .rows(_, let made) = mixes.sections[0], case .rows(_, let moods) = mixes.sections[1] else {
@@ -137,6 +138,27 @@ import Testing
     let made = try tab(.mixes, many).sections
     #expect(made.map(\.title) == ["Made for you"])
     #expect(made.first?.rows.count == 12)
+  }
+
+  @Test func madeForYouLeavesRoomForTheMoods() throws {
+    var many = shelves
+    many.mixes = (1...12).map { n in
+      var mix = Demo.mix
+      mix.key = "genre-\(n)"
+      mix.kind = .genre
+      mix.title = "Genre \(n)"
+      return mix
+    } + [mood(.chill, "Chill"), mood(.focus, "Deep focus")]
+    let sections = try tab(.mixes, many, limits: CarLimits(items: 6, sections: 10, coversPerRow: 8)).sections
+    #expect(sections.map(\.title) == ["Made for you", "Moods"])
+    #expect(sections.map(\.rows.count) == [4, 2])
+    // Room for the moods alone: Made for you gives way.
+    let moodsOnly = try tab(.mixes, many, limits: CarLimits(items: 2, sections: 10, coversPerRow: 8)).sections
+    #expect(moodsOnly.map(\.title) == ["Moods"])
+    // One section only: Made for you, first, keeps it.
+    let one = try tab(.mixes, many, limits: CarLimits(items: 6, sections: 1, coversPerRow: 8)).sections
+    #expect(one.map(\.title) == ["Made for you"])
+    #expect(one.first?.rows.count == 6)
   }
 
   @Test func onlyMoodsOrNoMixesAtAll() throws {
@@ -247,9 +269,52 @@ import Testing
     #expect(rows.map(\.id) == ["album:70", "album:71", "album:80"])
   }
 
+  /// A row cut by a limit was never shown, so the same row further down the template still is.
+  @Test func aRowCutByALimitStillShowsLaterInTheTemplate() {
+    let a = CarRow(id: "a", title: "A")
+    let b = CarRow(id: "b", title: "B")
+    let sections = CarCatalog.fitted(
+      [.covers(title: "Covers", [a, b]), .rows(header: "List", [b, a, b])], to: CarLimits(items: 10, sections: 10, coversPerRow: 1))
+    #expect(sections.map { $0.rows.map(\.id) } == [["a"], ["b"]])
+  }
+
+  /// No room at all: no sections, which the car shows as the template's empty view; no covers per row: no rows of covers.
+  @Test func noRoomLeavesNothingOut() throws {
+    for none in [CarLimits(items: 0, sections: 0, coversPerRow: 0), CarLimits(items: -1, sections: -1, coversPerRow: -1)] {
+      #expect(try tab(.home, limits: none).sections.isEmpty)
+      #expect(CarCatalog.artists(Demo.artists, limits: none).isEmpty)
+      #expect(CarCatalog.favorites(limits: none).isEmpty)
+    }
+    let noCovers = try tab(.home, limits: CarLimits(items: 100, sections: 10, coversPerRow: 0))
+    #expect(noCovers.sections.map(\.title) == [nil])
+  }
+
+  @Test func sortsAreStable() {
+    func artist(_ id: Int, _ name: String, sortName: String) -> Artist {
+      var artist = Demo.artist
+      artist.id = id
+      artist.name = name
+      artist.sortName = sortName
+      return artist
+    }
+    let artists = [artist(3, "The Beta", sortName: "Beta"), artist(2, "Beta", sortName: "Beta"), artist(1, "Beta", sortName: "Beta")]
+    #expect(CarCatalog.artists(artists, limits: roomy).flatMap(\.rows).map(\.id) == ["artist:1", "artist:2", "artist:3"])
+
+    func album(_ id: Int, _ title: String, year: Int?) -> Album {
+      var album = Demo.albums[0]
+      album.id = id
+      album.title = title
+      album.year = year
+      return album
+    }
+    var detail = Demo.artistDetail(Demo.artist)
+    detail.albums = [album(5, "B", year: nil), album(4, "B", year: 1994), album(3, "A", year: 1994), album(2, "B", year: 1994), album(1, "Z", year: 1998)]
+    #expect(CarCatalog.artist(detail, limits: roomy).flatMap(\.rows).map(\.id) == ["album:1", "album:3", "album:2", "album:4", "album:5"])
+  }
+
   @Test func theLists() {
-    #expect(CarCatalog.favorites().flatMap(\.rows).map(\.title) == ["Play", "Shuffle"])
-    #expect(CarCatalog.favorites().flatMap(\.rows).map(\.action) == [.play(.favorites(shuffle: false)), .play(.favorites(shuffle: true))])
+    #expect(CarCatalog.favorites(limits: roomy).flatMap(\.rows).map(\.title) == ["Play", "Shuffle"])
+    #expect(CarCatalog.favorites(limits: roomy).flatMap(\.rows).map(\.action) == [.play(.favorites(shuffle: false)), .play(.favorites(shuffle: true))])
     #expect(CarCatalog.playlists([Demo.playlist], limits: roomy).flatMap(\.rows).first?.action == .play(.playlist(id: Demo.playlist.id, name: Demo.playlist.name, shuffle: false)))
     #expect(CarCatalog.playlists([Demo.playlist], limits: roomy).flatMap(\.rows).first?.subtitle == "2 songs")
     #expect(CarCatalog.albums(Demo.albums, limits: roomy).flatMap(\.rows).map(\.title) == ["Mezzanine", "Protection", "Dummy"])

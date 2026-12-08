@@ -15,22 +15,26 @@ public enum CarCatalog {
     }
     return .tabs([
       tab(.home, "Home", "house", shelves.reachable ? home(shelves) : away),
-      tab(.mixes, "Mixes", "sparkles", shelves.reachable ? mixes(shelves.mixes) : away),
+      tab(.mixes, "Mixes", "sparkles", shelves.reachable ? mixes(shelves.mixes, limits: limits) : away),
       tab(.library, "Library", "square.stack", shelves.reachable ? library : away),
       tab(.downloads, "Downloads", "arrow.down.circle", downloads(shelves.downloads)),
     ])
   }
 
   // MARK: The lists a row opens
+  //
+  // Each is cut to the car's limits (`fitted(_:to:)`). `[]` is an empty list (nothing given, or no room at all), which
+  // the car's template shows as its empty view.
 
   /// Favorites: Play and Shuffle.
-  public static func favorites() -> [CarSection] {
-    [
-      .rows(header: nil, [
-        CarRow(id: "favorites:play", title: "Play", art: .symbol("play.fill"), action: .play(.favorites(shuffle: false))),
-        CarRow(id: "favorites:shuffle", title: "Shuffle", art: .symbol("shuffle"), action: .play(.favorites(shuffle: true))),
-      ])
-    ]
+  public static func favorites(limits: CarLimits) -> [CarSection] {
+    fitted(
+      [
+        .rows(header: nil, [
+          CarRow(id: "favorites:play", title: "Play", art: .symbol("play.fill"), action: .play(.favorites(shuffle: false))),
+          CarRow(id: "favorites:shuffle", title: "Shuffle", art: .symbol("shuffle"), action: .play(.favorites(shuffle: true))),
+        ])
+      ], to: limits)
   }
 
   /// The playlists in the order given, each playing from its first song.
@@ -43,10 +47,14 @@ public enum CarCatalog {
     return fitted([.rows(header: nil, rows)], to: limits)
   }
 
-  /// The artists A to Z (by `sortName`), each opening its albums. The car's list stops at its limit; Siri reaches the
-  /// rest.
+  /// The artists A to Z (by `sortName`, then name, then id), each opening its albums. The car's list stops at its
+  /// limit; Siri reaches the rest.
   public static func artists(_ artists: [Artist], limits: CarLimits) -> [CarSection] {
-    let rows = artists.sorted { $0.sortName.localizedStandardCompare($1.sortName) == .orderedAscending }.map {
+    let rows = artists.sorted {
+      if let order = ordered($0.sortName, $1.sortName) { return order }
+      if let order = ordered($0.name, $1.name) { return order }
+      return $0.id < $1.id
+    }.map {
       CarRow(
         id: "artist:\($0.id)", title: $0.name, subtitle: Format.plural($0.albumCount, "album"), art: .cover($0.imageUrl),
         action: .open(.artist(id: $0.id, name: $0.name)))
@@ -59,9 +67,14 @@ public enum CarCatalog {
     fitted([.rows(header: nil, albums.map { albumRow($0) })], to: limits)
   }
 
-  /// An artist's albums, newest first (by year; those without one last).
+  /// An artist's albums, newest first (by year, those without one last; then by title, then id).
   public static func artist(_ detail: ArtistDetail, limits: CarLimits) -> [CarSection] {
-    let albums = detail.albums.sorted { ($0.year ?? .min) > ($1.year ?? .min) }
+    let albums = detail.albums.sorted {
+      let years = ($0.year ?? .min, $1.year ?? .min)
+      if years.0 != years.1 { return years.0 > years.1 }
+      if let order = ordered($0.title, $1.title) { return order }
+      return $0.id < $1.id
+    }
     return fitted([.rows(header: nil, albums.map { albumRow($0, subtitle: $0.year.map(String.init)) })], to: limits)
   }
 
@@ -90,20 +103,26 @@ public enum CarCatalog {
     return sections
   }
 
-  /// Every mix made for this account, then the mood mixes, each a list; none yet says they're on their way.
-  static func mixes(_ mixes: [MixSummary]) -> [CarSection] {
+  /// The mixes made for this account, then the mood mixes (Chill, Deep focus, Energy boost, Wind down), each a list;
+  /// none yet says they're on their way. Made for you stops where the moods would no longer fit in `limits.items`, so a
+  /// tight car still shows them (unless it has room for one section only, which Made for you keeps).
+  static func mixes(_ mixes: [MixSummary], limits: CarLimits) -> [CarSection] {
     guard !mixes.isEmpty else {
       return [.rows(header: nil, [CarRow(id: "empty:mixes", title: PageLines.mixes.title, subtitle: PageLines.mixes.hint)])]
     }
-    let moods = mixes.filter { moodKinds.contains($0.kind) }
-    let made = mixes.filter { !moodKinds.contains($0.kind) }
+    let moods = moodKinds.flatMap { kind in mixes.filter { $0.kind == kind } }
+    var made = mixes.filter { !moodKinds.contains($0.kind) }
+    if !moods.isEmpty, limits.sections >= 2 {
+      made = Array(made.prefix(max(0, limits.items - moods.count)))
+    }
     var sections: [CarSection] = []
     if !made.isEmpty { sections.append(.rows(header: "Made for you", made.map(mixRow))) }
     if !moods.isEmpty { sections.append(.rows(header: "Moods", moods.map(mixRow))) }
     return sections
   }
 
-  static let moodKinds: Set<MixKind> = [.chill, .focus, .energy, .winddown]
+  /// The mood mixes, in the order the car lists them.
+  static let moodKinds: [MixKind] = [.chill, .focus, .energy, .winddown]
 
   static let library: [CarSection] = [
     .rows(header: nil, [
@@ -145,17 +164,28 @@ public enum CarCatalog {
     CarRow(id: "mix:\(mix.key)", title: mix.title, subtitle: mix.subtitle, art: .mix(mix), action: .play(.mix(key: mix.key, title: mix.title)))
   }
 
+  /// Whether `a` comes before `b` in a list, nil when they read the same.
+  private static func ordered(_ a: String, _ b: String) -> Bool? {
+    switch a.localizedStandardCompare(b) {
+    case .orderedAscending: true
+    case .orderedDescending: false
+    case .orderedSame: nil
+    }
+  }
+
   /// `sections` cut to the car's limits, in order: at most `limits.sections` sections and `limits.items` items across
   /// them all, each list row counting as one item and a whole row of covers as one (CarPlay's `CPListImageRowItem`),
-  /// however many covers it holds; a row of covers holds at most `limits.coversPerRow`. A row seen before in the
-  /// template (by id) is left out, and so is a section left with no rows.
+  /// however many covers it holds; a row of covers holds at most `limits.coversPerRow`. A row already kept in the
+  /// template (by id) is left out, and so is a section left with no rows; a row cut by a limit can still show further
+  /// down. Zero or negative limits keep nothing.
   static func fitted(_ sections: [CarSection], to limits: CarLimits) -> [CarSection] {
     var items = max(0, limits.items)
     var seen = Set<String>()
     var kept: [CarSection] = []
     for section in sections {
       guard kept.count < limits.sections, items > 0 else { break }
-      var rows = section.rows.filter { seen.insert($0.id).inserted }
+      var ids = seen
+      var rows = section.rows.filter { ids.insert($0.id).inserted }
       if case .covers = section {
         rows = Array(rows.prefix(max(0, limits.coversPerRow)))
         guard !rows.isEmpty else { continue }
@@ -165,6 +195,7 @@ public enum CarCatalog {
         guard !rows.isEmpty else { continue }
         items -= rows.count
       }
+      seen.formUnion(rows.map(\.id))
       switch section {
       case .rows(let header, _): kept.append(.rows(header: header, rows))
       case .covers(let title, _): kept.append(.covers(title: title, rows))
