@@ -32,6 +32,18 @@ public struct CarLibrary {
       mixes: session.mixes.mixes ?? [], downloads: session.player.downloads.downloads)
   }
 
+  /// The tabs' shelves from what's kept, asking the server nothing: what the car shows the moment it connects, until
+  /// `shelves()` answers. Taken as reachable, since nothing has said otherwise yet.
+  public func keptShelves() async -> CarShelves {
+    let queries = session.queries
+    let queue = session.player.queue
+    let heard = await queries.kept(.recentAlbums, as: [Album].self)?.value
+    let added = await queries.kept(.albums(.added, limit: 14), as: [Album].self)?.value
+    return CarShelves(
+      current: queue.currentTrack, playing: queue.playing, heardLately: heard ?? [], recentlyAdded: added ?? [],
+      mixes: session.mixes.mixes ?? [], downloads: session.player.downloads.downloads)
+  }
+
   /// The account's playlists, as the phone's Playlists has them (asked for when nothing's there yet).
   public func playlists() async -> [PlaylistSummary] {
     if session.playlists.playlists == nil { await session.playlists.load() }

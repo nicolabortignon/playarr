@@ -13,4 +13,13 @@ import Testing
     #expect(UpNextPreview.entries(player.queue).map(\.track.title) == ["Glory Box"])
     #expect(UpNextPreview.entries(QueueState()).isEmpty)
   }
+
+  @Test func listsAsManyAsAskedForTheCar() {
+    let player = demoSession().player
+    let tracks = Demo.mezzanineTracks + Demo.protectionTracks + Demo.dummyTracks
+    player.play(tracks)
+    #expect(UpNextPreview.entries(player.queue, count: 6).map(\.orderPos) == Array(1...6))
+    #expect(UpNextPreview.entries(player.queue, count: 500).count == tracks.count - 1)
+    #expect(UpNextPreview.entries(player.queue, count: 0).isEmpty)
+  }
 }

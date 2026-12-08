@@ -78,6 +78,45 @@ public enum CarCatalog {
     return fitted([.rows(header: nil, albums.map { albumRow($0, subtitle: $0.year.map(String.init)) })], to: limits)
   }
 
+  /// The list's title, over its template.
+  public static func title(of list: CarList) -> String {
+    switch list {
+    case .favorites: "Favorites"
+    case .playlists: "Playlists"
+    case .artists: "Artists"
+    case .albums: "Albums"
+    case .artist(_, let name): name
+    }
+  }
+
+  /// What the list's template says with nothing in it (its empty view): the phone's empty pages' first line, which
+  /// asks nothing of the driver.
+  public static func empty(_ list: CarList) -> String {
+    switch list {
+    case .favorites: PageLines.favorites.title
+    case .playlists: PageLines.playlists.title
+    case .artists: PageLines.artists(admin: false).title
+    case .albums: PageLines.albums(admin: false).title
+    case .artist(_, let name): PageLines.artist(name).title
+    }
+  }
+
+  /// A list that couldn't load, in place of its empty view.
+  public static let failed = PageLines.failed
+
+  /// Whether `row` plays what's playing now (`source`, the queue's): an album, mix, playlist or download, told by the
+  /// address it plays from. Feeling lucky, Favorites, Resume and the lists a row opens never are.
+  public static func isPlaying(_ row: CarRow, source: PlaySource?, downloads: [PinnedDownload]) -> Bool {
+    guard let href = source?.href, case .play(let choice) = row.action else { return false }
+    switch choice {
+    case .album(let id, _, _, _): return href == "/albums/\(id)"
+    case .mix(let key, _): return href == "/mixes/\(key)"
+    case .playlist(let id, _, _): return href == "/playlists/\(id)"
+    case .download(let key, _, _): return downloads.first { $0.key == key }?.href == href
+    default: return false
+    }
+  }
+
   // MARK: The tabs
 
   /// Feeling lucky, Play my Favorites and Resume (when something's paused), then the covers heard lately and added

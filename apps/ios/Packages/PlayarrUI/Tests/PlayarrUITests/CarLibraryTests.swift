@@ -64,6 +64,26 @@ import Testing
     #expect(shelves.downloads == session.player.downloads.downloads)
   }
 
+  /// What the car shows the moment it connects: what Home and the car were last told, without a request.
+  @Test func keptShelvesAskNothing() async {
+    let api = FakeAPI.demoLibrary()
+    let session = demoSession(api: api)
+    let car = CarLibrary(session: session)
+    let before = api.calls.count
+    let none = await car.keptShelves()
+    #expect(none.reachable)
+    #expect(none.heardLately.isEmpty)
+    #expect(none.recentlyAdded.isEmpty)
+    #expect(api.calls.count == before)
+    let fetched = await car.shelves()
+    let asked = api.calls.count
+    let kept = await car.keptShelves()
+    #expect(kept.heardLately == fetched.heardLately)
+    #expect(kept.recentlyAdded == fetched.recentlyAdded)
+    #expect(kept.mixes == fetched.mixes)
+    #expect(api.calls.count == asked)
+  }
+
   @Test func theListsShareTheSessionsCache() async throws {
     let api = FakeAPI.demoLibrary()
     let session = demoSession(api: api)

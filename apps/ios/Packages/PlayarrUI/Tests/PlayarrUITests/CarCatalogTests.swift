@@ -332,4 +332,39 @@ import Testing
     #expect(albums.first?.action == .play(.album(id: 70, title: "Mezzanine", artist: "Massive Attack", shuffle: false)))
     #expect(albums.allSatisfy { if case .play(.album) = $0.action { true } else { false } })
   }
+
+  @Test func listTitlesAndWhatAnEmptyListSays() {
+    #expect(CarList.allNamed.map(CarCatalog.title(of:)) == ["Favorites", "Playlists", "Artists", "Albums", "Massive Attack"])
+    #expect(CarCatalog.empty(.playlists) == "Make a playlist for a mood, a trip or a friend.")
+    #expect(CarCatalog.empty(.artists) == "Nobody on the roster yet.")
+    #expect(CarCatalog.empty(.albums) == "Your crates are empty.")
+    #expect(CarCatalog.empty(.artist(id: 7, name: "Massive Attack")) == "Nothing by Massive Attack here yet.")
+    #expect(CarCatalog.failed == "The needle skipped.")
+    // Never asks the driver to pick up the phone.
+    for list in CarList.allNamed {
+      #expect(!CarCatalog.empty(list).localizedCaseInsensitiveContains("iphone"))
+      #expect(!CarCatalog.empty(list).localizedCaseInsensitiveContains("open"))
+    }
+  }
+
+  @Test func theRowPlayingWhatsPlaying() throws {
+    let album = CarCatalog.albumRow(try #require(Demo.albums.first))
+    let mix = CarCatalog.mixRow(Demo.mix)
+    let playlist = try #require(CarCatalog.playlists([Demo.playlist], limits: roomy).first?.rows.first)
+    let download = try #require(CarCatalog.downloads([dummyPin]).first?.rows.first)
+    let albumSource = PlaySource(label: "", href: "/albums/\(Demo.albums[0].id)")
+    #expect(CarCatalog.isPlaying(album, source: albumSource, downloads: []))
+    #expect(!CarCatalog.isPlaying(album, source: PlaySource(label: "", href: "/albums/1"), downloads: []))
+    #expect(!CarCatalog.isPlaying(album, source: nil, downloads: []))
+    #expect(CarCatalog.isPlaying(mix, source: PlaySource(label: "", href: "/mixes/\(Demo.mix.key)"), downloads: []))
+    #expect(CarCatalog.isPlaying(playlist, source: PlaySource(label: "", href: "/playlists/\(Demo.playlist.id)"), downloads: []))
+    #expect(CarCatalog.isPlaying(download, source: PlaySource(label: "", href: "/albums/80"), downloads: [dummyPin]))
+    #expect(!CarCatalog.isPlaying(download, source: PlaySource(label: "", href: "/albums/80"), downloads: []))
+    let lucky = try #require(CarCatalog.home(shelves).first?.rows.first)
+    #expect(!CarCatalog.isPlaying(lucky, source: PlaySource(label: "", href: "/"), downloads: []))
+  }
+}
+
+extension CarList {
+  fileprivate static let allNamed: [CarList] = [.favorites, .playlists, .artists, .albums, .artist(id: 7, name: "Massive Attack")]
 }

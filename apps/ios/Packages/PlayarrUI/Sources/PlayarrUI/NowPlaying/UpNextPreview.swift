@@ -3,19 +3,21 @@ import PlayarrPlayer
 import SwiftUI
 
 /// Now Playing's "Up next" on an iPad (apps/web/src/components/NowPlaying.tsx `UpNext`, desktop only): the next four
-/// songs as song rows (tap one to play from it, ⋯ for its menu), and Queue to see the rest.
-struct UpNextPreview: View {
-  static let count = 4
+/// songs as song rows (tap one to play from it, ⋯ for its menu), and Queue to see the rest. CarPlay's Up Next lists
+/// `entries(_:count:)` too.
+public struct UpNextPreview: View {
+  /// How many songs it shows.
+  public static let count = 4
 
   let session: AccountSession
 
-  /// The next songs in play order, with their place in it (what `jump(to:)` takes).
-  static func entries(_ queue: QueueState) -> [(orderPos: Int, track: Track)] {
+  /// The next `count` songs in play order, with their place in it (what `jump(to:)` takes).
+  public static func entries(_ queue: QueueState, count: Int = count) -> [(orderPos: Int, track: Track)] {
     guard queue.pos >= 0 else { return [] }
-    return queue.order.indices.dropFirst(queue.pos + 1).prefix(count).map { ($0, queue.queue[queue.order[$0]]) }
+    return queue.order.indices.dropFirst(queue.pos + 1).prefix(max(0, count)).map { ($0, queue.queue[queue.order[$0]]) }
   }
 
-  var body: some View {
+  public var body: some View {
     let entries = Self.entries(session.player.queue)
     if !entries.isEmpty {
       VStack(alignment: .leading, spacing: 4) {
