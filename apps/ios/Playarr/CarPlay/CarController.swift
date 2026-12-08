@@ -7,8 +7,8 @@ import UIKit
 /// The car's templates for as long as it's connected (plan 12, "In the car"): the four tabs `CarCatalog` describes,
 /// from the shelves `CarLibrary` fetches, and the system's Now Playing with Playarr's buttons.
 ///
-/// The shelves are asked of the server when the car connects, when the account changes, and every 10 minutes (every
-/// minute while the server's out of reach). What's playing, the mixes, the downloads and the heart change the tabs
+/// The shelves are asked of the server when the car connects, when the account changes, and 10 minutes after they last
+/// answered (a minute while the server's out of reach, so a car that connects with no signal tries again soon). What's playing, the mixes, the downloads and the heart change the tabs
 /// from the shelves already here, at most twice a second. The same account's tabs are updated in place, so the driver
 /// keeps their place; another account, or signing in or out, replaces them. Nothing here starts music by itself.
 @MainActor
@@ -35,9 +35,16 @@ final class CarController: NSObject {
   private var shownButtons: (song: Bool, favorite: Bool)?
 
   private var fetch: Task<Void, Never>?
+  /// When the server's shelves last came back.
+  private var fetched: ContinuousClock.Instant?
   private var pendingRebuild: Task<Void, Never>?
-  private var images: Task<Void, Never>?
   private var timer: Task<Void, Never>?
+  /// Each tab's pictures loading, so a tab rebuilt in place leaves the others' alone.
+  private var tabImages: [CarTab.Kind: Task<Void, Never>] = [:]
+  /// The pictures of lists pushed and Up Next, loading.
+  private var listImages: [UUID: Task<Void, Never>] = [:]
+  /// Whether the car's limits were made up once (CarPlay said 0), so it's logged once.
+  private var limitsMadeUp = false
 
   init(model: AppModel, interface: CPInterfaceController) {
     self.model = model
@@ -45,9 +52,13 @@ final class CarController: NSObject {
     artwork = CarArtwork(scale: interface.carTraitCollection.displayScale, theme: model.theme)
   }
 
-  /// "Not signed in": nobody is, or the account's session failed to open. Never "open your iPhone" (Apple's guidelines).
-  static func notSignedIn() -> CPInformationTemplate {
-    CPInformationTemplate(title: "Not signed in", layout: .leading, items: [], actions: [])
+  /// "Not signed in": nobody is, or the account's session failed to open. An empty list saying so, as an audio app may
+  /// show only tab bar, list, grid, Now Playing, alert and action sheet templates. Never "open your iPhone" (Apple's
+  /// guidelines).
+  static func notSignedIn() -> CPListTemplate {
+    let template = CPListTemplate(title: "Playarr", sections: [])
+    template.emptyViewTitleVariants = ["Not signed in"]
+    return template
   }
 
   func start() {
@@ -60,17 +71,17 @@ final class CarController: NSObject {
     follow()
     timer = Task { [weak self] in
       while !Task.isCancelled {
-        let reachable = self?.shelves?.reachable ?? true
-        try? await Task.sleep(for: reachable ? .seconds(600) : .seconds(60))
+        try? await Task.sleep(for: .seconds(60))
         guard !Task.isCancelled else { return }
-        self?.refreshShelves()
+        self?.refreshIfDue()
       }
     }
   }
 
   func stop() {
     running = false
-    for task in [fetch, pendingRebuild, images, timer] { task?.cancel() }
+    for task in [fetch, pendingRebuild, timer] { task?.cancel() }
+    cancelImages()
     let now = CPNowPlayingTemplate.shared
     now.remove(self)
     now.updateNowPlayingButtons([])
@@ -105,16 +116,23 @@ final class CarController: NSObject {
   private func accountChanged() {
     fetch?.cancel()
     fetch = nil
+    fetched = nil
     shelves = nil
     shelvesOf = model.session?.key
+    cancelImages()
     artwork.forget()
     rebuild()
     guard let session = model.session else { return }
-    Log.player.info("car: account \(session.key.accountId, privacy: .public) on server \(session.key.serverId, privacy: .public)")
+    Log.car.info("account \(session.key.accountId, privacy: .public) on server \(session.key.serverId, privacy: .public)")
     let key = session.key
     fetch = Task { [weak self] in
       let kept = await CarLibrary(session: session).keptShelves()
-      guard let self, !Task.isCancelled, self.model.session?.key == key else { return }
+      guard let self, !Task.isCancelled else { return }
+      guard self.model.session?.key == key else {
+        // Another account's now; its own `accountChanged()` fetches for it.
+        self.fetch = nil
+        return
+      }
       if self.shelves == nil {
         self.shelves = kept
         self.rebuild()
@@ -123,9 +141,11 @@ final class CarController: NSObject {
     }
   }
 
-  /// The server's shelves again, for the same account.
-  private func refreshShelves() {
-    guard running, let session = model.session, fetch == nil else { return }
+  /// The server's shelves again, for the same account, once they're 10 minutes old (one while out of reach).
+  private func refreshIfDue() {
+    guard running, let session = model.session, fetch == nil, let fetched else { return }
+    let due: Duration = shelves?.reachable == false ? .seconds(60) : .seconds(600)
+    guard ContinuousClock.now - fetched >= due else { return }
     fetch = Task { [weak self] in await self?.fetchShelves(session) }
   }
 
@@ -135,7 +155,8 @@ final class CarController: NSObject {
     guard !Task.isCancelled else { return }
     fetch = nil
     guard running, model.session?.key == session.key else { return }
-    if !fresh.reachable { Log.player.info("car: server out of reach") }
+    fetched = .now
+    if !fresh.reachable { Log.car.info("server out of reach") }
     shelves = fresh
     rebuild()
   }
@@ -152,10 +173,16 @@ final class CarController: NSObject {
 
   // MARK: The tabs
 
-  private var limits: CarLimits {
-    CarLimits(
-      items: Int(CPListTemplate.maximumItemCount), sections: Int(CPListTemplate.maximumSectionCount),
-      coversPerRow: Int(CPMaximumNumberOfGridImages))
+  /// What the car allows, read now; made up where CarPlay says 0 (12 items, 4 sections, a cover per row at least),
+  /// so the tabs are never empty for it.
+  private func limits() -> CarLimits {
+    let told = (items: Int(CPListTemplate.maximumItemCount), sections: Int(CPListTemplate.maximumSectionCount), covers: Int(CPMaximumNumberOfGridImages))
+    let limits = CarLimits(items: told.items > 0 ? told.items : 12, sections: told.sections > 0 ? told.sections : 4, coversPerRow: max(1, told.covers))
+    if !limitsMadeUp, told.items <= 0 || told.sections <= 0 || told.covers <= 0 {
+      limitsMadeUp = true
+      Log.car.info("limits made up: CarPlay said \(told.items, privacy: .public) items, \(told.sections, privacy: .public) sections, \(told.covers, privacy: .public) covers")
+    }
+    return limits
   }
 
   private func rebuild() {
@@ -164,7 +191,7 @@ final class CarController: NSObject {
     guard running else { return }
     guard let session = model.session else {
       if shown != .notSignedIn {
-        images?.cancel()
+        cancelImages()
         interface.setRootTemplate(Self.notSignedIn(), animated: false, completion: nil)
         shown = .notSignedIn
         tabTemplates = [:]
@@ -179,26 +206,28 @@ final class CarController: NSObject {
     shelves.playing = queue.playing
     shelves.mixes = session.mixes.mixes ?? shelves.mixes
     shelves.downloads = session.player.downloads.downloads
-    guard case .tabs(let tabs) = CarCatalog.screen(signedIn: true, shelves: shelves, limits: limits) else { return }
+    guard case .tabs(let tabs) = CarCatalog.screen(signedIn: true, shelves: shelves, limits: limits()) else { return }
     let playing = queue.playing ? queue.source?.href : nil
     let templates = templates(session)
-    var pending: [CarPendingArt] = []
+    var pending: [CarTab.Kind: [CarPendingArt]] = [:]
     if shown == .tabs(session.key) {
       // The same account: only the tabs whose rows changed, in place.
       for tab in tabs where tab != shownTabs[tab.kind] || playing != shownPlaying {
         guard let list = tabTemplates[tab.kind] else { continue }
         let built = templates.sections(tab.sections)
         list.updateSections(built.sections)
-        pending += built.pending
+        tabImages.removeValue(forKey: tab.kind)?.cancel()
+        pending[tab.kind] = built.pending
       }
     } else {
+      cancelImages()
       var lists: [CPListTemplate] = []
       tabTemplates = [:]
       for tab in tabs {
         let built = templates.list(for: tab)
         tabTemplates[tab.kind] = built.template
         lists.append(built.template)
-        pending += built.pending
+        pending[tab.kind] = built.pending
       }
       interface.setRootTemplate(CPTabBarTemplate(templates: lists), animated: false, completion: nil)
       shown = .tabs(session.key)
@@ -206,9 +235,8 @@ final class CarController: NSObject {
     shownTabs = Dictionary(uniqueKeysWithValues: tabs.map { ($0.kind, $0) })
     shownPlaying = playing
     updateNowPlaying(session)
-    if !pending.isEmpty {
-      images?.cancel()
-      images = load(pending, session: session)
+    for (kind, art) in pending where !art.isEmpty {
+      tabImages[kind] = load(art, session: session)
     }
   }
 
@@ -221,16 +249,50 @@ final class CarController: NSObject {
       perform: { [weak self] row, done in self?.perform(row, done) ?? done() })
   }
 
-  /// The pictures a template on the screen still needs, all at once, each put in as it comes.
+  /// How many covers load at once.
+  private static let coversAtOnce = 6
+
+  /// The pictures a template on the screen still needs, each put in as it comes: covers six at a time, mix covers
+  /// (drawn on the main actor) one after another.
   private func load(_ pending: [CarPendingArt], session: AccountSession) -> Task<Void, Never> {
     let artwork = artwork
+    let mixes = pending.filter { if case .mix = $0.art { true } else { false } }
+    let covers = pending.filter { if case .mix = $0.art { false } else { true } }
     return Task {
       await withTaskGroup(of: Void.self) { group in
-        for art in pending {
+        if !mixes.isEmpty {
+          group.addTask { for art in mixes { await Self.put(art, from: artwork, session: session) } }
+        }
+        var next = covers.makeIterator()
+        for _ in 0..<Self.coversAtOnce {
+          guard let art = next.next() else { break }
+          group.addTask { await Self.put(art, from: artwork, session: session) }
+        }
+        while await group.next() != nil {
+          guard !Task.isCancelled, let art = next.next() else { continue }
           group.addTask { await Self.put(art, from: artwork, session: session) }
         }
       }
     }
+  }
+
+  /// Loads a pushed list's pictures (or Up Next's), kept so leaving the car or another account stops them.
+  private func loadForList(_ pending: [CarPendingArt], session: AccountSession) {
+    guard !pending.isEmpty else { return }
+    let id = UUID()
+    let loading = load(pending, session: session)
+    listImages[id] = loading
+    Task { [weak self] in
+      await loading.value
+      self?.listImages[id] = nil
+    }
+  }
+
+  private func cancelImages() {
+    for task in tabImages.values { task.cancel() }
+    for task in listImages.values { task.cancel() }
+    tabImages = [:]
+    listImages = [:]
   }
 
   private static func put(_ art: CarPendingArt, from artwork: CarArtwork, session: AccountSession) async {
@@ -254,12 +316,14 @@ final class CarController: NSObject {
     Task {
       do throws(QuickPlay.Failure) {
         try await QuickPlay(session: session).play(choice)
-        Log.player.info("car: played \(row, privacy: .public)")
+        Log.car.info("played \(row, privacy: .public)")
         done()
+        guard running, model.session?.key == session?.key else { return }
         showNowPlaying()
       } catch {
-        Log.player.error("car: \(row, privacy: .public) didn't play: \(Self.kind(error), privacy: .public)")
+        Log.car.error("\(row, privacy: .public) didn't play: \(Self.kind(error), privacy: .public)")
         done()
+        guard running, model.session?.key == session?.key else { return }
         alert(error)
       }
     }
@@ -268,14 +332,14 @@ final class CarController: NSObject {
   /// Fetches the list, then pushes it; its rows' pictures load once it shows.
   private func open(_ list: CarList, _ done: CarDone) {
     guard let session = model.session else { return done() }
-    let limits = limits
+    let fit = limits()
     Task {
-      let (sections, empty) = await Self.sections(of: list, session: session, limits: limits)
+      let (sections, empty) = await Self.sections(of: list, session: session, limits: fit)
       done()
       guard running, model.session?.key == session.key else { return }
       let built = templates(session).list(title: CarCatalog.title(of: list), sections: sections, empty: empty)
       push(built.template)
-      if !built.pending.isEmpty { _ = load(built.pending, session: session) }
+      loadForList(built.pending, session: session)
     }
   }
 
@@ -293,7 +357,7 @@ final class CarController: NSObject {
         }
       return (sections, CarCatalog.empty(list))
     } catch {
-      Log.player.error("car: a list didn't load: \(String(describing: type(of: error)), privacy: .public)")
+      Log.car.error("a list didn't load: \(String(describing: type(of: error)), privacy: .public)")
       return ([], CarCatalog.failed)
     }
   }
@@ -302,7 +366,7 @@ final class CarController: NSObject {
 
   private func push(_ template: CPTemplate) {
     interface.pushTemplate(template, animated: true) { _, error in
-      if error != nil { Log.player.error("car: a template couldn't be pushed") }
+      if error != nil { Log.car.error("a template couldn't be pushed") }
     }
   }
 
@@ -395,7 +459,8 @@ final class CarController: NSObject {
       do throws(QuickPlay.Failure) {
         try await QuickPlay(session: session).play(.radioFromCurrent)
       } catch {
-        Log.player.error("car: radio didn't start: \(Self.kind(error), privacy: .public)")
+        Log.car.error("radio didn't start: \(Self.kind(error), privacy: .public)")
+        guard running, model.session?.key == session?.key else { return }
         alert(error)
       }
     }
@@ -406,7 +471,7 @@ final class CarController: NSObject {
     guard let session = model.session else { return }
     let points = CPListItem.maximumImageSize.width
     var pending: [CarPendingArt] = []
-    let items = UpNextPreview.entries(session.player.queue, count: limits.items).map { entry in
+    let items = UpNextPreview.entries(session.player.queue, count: limits().items).map { entry in
       let art = CarArt.cover(entry.track.coverUrl)
       let item = CPListItem(text: entry.track.title, detailText: entry.track.artistName, image: artwork.placeholder(art, points: points))
       let (orderPos, trackId) = (entry.orderPos, entry.track.id)
@@ -419,10 +484,10 @@ final class CarController: NSObject {
       }
       return item
     }
-    let template = CPListTemplate(title: "Up Next", sections: items.isEmpty ? [] : [CPListSection(items: items)])
+    let template = CPListTemplate(title: "Up next", sections: items.isEmpty ? [] : [CPListSection(items: items)])
     template.emptyViewTitleVariants = [CarCatalog.nothingUpNext]
     push(template)
-    if !pending.isEmpty { _ = load(pending, session: session) }
+    loadForList(pending, session: session)
   }
 
   /// Plays from a song in Up Next, if it's still where it was, and goes back to Now Playing.

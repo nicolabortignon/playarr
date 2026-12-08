@@ -7,7 +7,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   private var controller: CarController?
 
   func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
-    Log.player.info("car: connected")
+    Log.car.info("connected")
     guard let model = AppModelHolder.model else {
       // `PlayarrApp.init` sets it before any scene connects; without it, the car says nobody's signed in.
       interfaceController.setRootTemplate(CarController.notSignedIn(), animated: false, completion: nil)
@@ -20,7 +20,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController
   ) {
-    Log.player.info("car: disconnected")
+    Log.car.info("disconnected")
     controller?.stop()
     controller = nil
   }

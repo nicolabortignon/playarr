@@ -11,4 +11,6 @@ public enum Log {
   public static let network = Logger(subsystem: subsystem, category: "network")
   public static let auth = Logger(subsystem: subsystem, category: "auth")
   public static let widgets = Logger(subsystem: subsystem, category: "widgets")
+  /// CarPlay: connecting, the account its tabs are for, rows that failed (plan 12).
+  public static let car = Logger(subsystem: subsystem, category: "car")
 }

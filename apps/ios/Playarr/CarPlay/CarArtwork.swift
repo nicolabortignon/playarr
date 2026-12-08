@@ -21,6 +21,8 @@ final class CarArtwork {
   private static let kept = 300
   private var order: [Key] = []
   private var tiles: [CGFloat: UIImage] = [:]
+  /// Bumped by `forget()`: a picture asked for before it is never kept or handed back after.
+  private var generation = 0
 
   init(scale: CGFloat, theme: Theme) {
     self.scale = scale > 0 ? scale : 2
@@ -43,10 +45,12 @@ final class CarArtwork {
     }
   }
 
-  /// The picture for `art`, `points` wide; nil for a symbol, a cover without a path, or one that can't be had.
+  /// The picture for `art`, `points` wide; nil for a symbol, a cover without a path, one that can't be had, or one
+  /// asked for before `forget()` (another account's).
   func image(_ art: CarArt, points: CGFloat, session: AccountSession) async -> UIImage? {
     let key = Key(art: art, points: points)
     if let image = loaded[key] { return image }
+    let asked = generation
     let image: UIImage?
     switch art {
     case .cover(let path?):
@@ -58,12 +62,14 @@ final class CarArtwork {
     case .cover(nil), .symbol:
       image = nil
     }
+    guard asked == generation else { return nil }
     if let image { keep(image, as: key) }
     return image
   }
 
   /// Forgets every picture: another account's covers aren't this one's.
   func forget() {
+    generation += 1
     loaded = [:]
     order = []
   }
