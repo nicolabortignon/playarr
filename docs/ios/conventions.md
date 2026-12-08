@@ -29,7 +29,8 @@ apps/ios/
 ├── .tools/            # gitignored: the pinned XcodeGen, downloaded by make bootstrap
 ├── build/             # gitignored: DerivedData, archives, crashes/, screens-covers/
 ├── Config/            # Base.xcconfig (versions, team, bundle id), Info.plist, Playarr.entitlements
-├── Playarr/           # app target: PlayarrApp.swift, AppDelegate.swift, Intents/, Assets.xcassets, PrivacyInfo.xcprivacy
+├── Playarr/           # app target: PlayarrApp.swift, AppDelegate.swift, AppModelHolder.swift, Intents/, Siri/,
+│                      # Assets.xcassets, PrivacyInfo.xcprivacy
 ├── Packages/
 │   ├── PlayarrAPI/    # Sources/PlayarrAPI (+ Endpoints/), Tests/PlayarrAPITests (+ Fixtures/)
 │   ├── PlayarrPlayer/ # Sources/PlayarrPlayer, Tests/PlayarrPlayerTests (+ Support/)

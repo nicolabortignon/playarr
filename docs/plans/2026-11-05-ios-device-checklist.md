@@ -94,3 +94,28 @@ The app sends its token to the server's home address (`http://192.168.1.103:4000
 - [ ] Signing out turns every widget to "Open Playarr to sign in"; switching accounts shows the other account's albums and mixes, never the last one's.
 - [ ] The tinted and clear Home Screen styles: covers grey, text readable.
 - [ ] On an iPad's Home Screen.
+
+## Siri media (plan 12)
+
+How Siri's requests are resolved is in [docs/ios/README.md §5](../ios/README.md#5-app-intents-and-widgets). Signed in to the real server, with an album, a playlist and a mix downloaded. Say each request on the phone ("Hey Siri, …"), then again through AirPods with the phone locked. Siri says what it plays and never asks "which one?".
+
+- [ ] The first TestFlight build after plan 12 uploads: `release.mjs` finds Siri on the app.
+- [ ] **Siri's permission.** On a fresh install, iOS asks once to let Playarr use Siri, after signing in; not again on the next launch, nor on switching accounts.
+- [ ] **From closed.** With the app swiped away in the switcher, "Play Mezzanine on Playarr" starts the music without opening Playarr. If it opens the app or does nothing, note what happened.
+- [ ] **A mix by its name:** "Play Daily mix 1 on Playarr", "Play Pulled from the crates on Playarr".
+- [ ] **An artist, an album, a song, a playlist:** "Play Portishead on Playarr" (the artist's songs, shuffled), "Play songs by Portishead on Playarr" (the same, not one song), "Play the album Mezzanine on Playarr", "Play Teardrop by Massive Attack on Playarr" (the song, then radio from it), "Play the playlist <name> on Playarr". A name both an artist and an album have: the kind said wins.
+- [ ] **A near name:** a name misspoken or half heard plays the server's nearest match.
+- [ ] **Moods:** "Play something chill / to focus / to wind down / with energy on Playarr" plays that mood mix. "Play Focus on Playarr" plays a song or album called that, if there is one, else the mix.
+- [ ] **Favorites:** "Play my favorites on Playarr" in order; "Shuffle my favorites on Playarr" shuffled.
+- [ ] **Nothing named:** "Play some music on Playarr" is Feeling lucky.
+- [ ] **More like this:** with a song playing, "Play more like this" starts radio from it.
+- [ ] **Out of reach** (airplane mode): the downloaded album by its name plays from the download, and so does the downloaded mix; something not downloaded says Playarr can't reach the server.
+- [ ] **"I like this song"** with a song playing: the heart in Now Playing fills, and the web's Favorites has it. **"I don't like this"** takes it off. With nothing playing, Siri says it can't.
+- [ ] **"Add this to <playlist>"**: the song playing lands in it (the web shows it). **"Add this to my favorites"** hearts it. Someone else's playlist says it can't be changed; a name that isn't a playlist says so.
+- [ ] **The names Siri knows:** a playlist with an unusual name (made-up words, or another language's) is heard and played. After switching accounts, the other account's names are heard, and the last one's aren't.
+- [ ] **Signed out:** each request asks to open Playarr and sign in.
+
+Only a device can settle these:
+
+- [ ] **How Siri fills `INMediaSearch`** for each phrase above (`mediaType`, `mediaName`, `artistName`, `albumName`, `moodNames`, `reference`): the logs leave names out, so attach Xcode's debugger and break in `MediaRequest.init(_:)` (`Playarr/Siri/MediaRequest+Intents.swift`). Note any phrase the resolver reads wrong.
+- [ ] **Whether `.success` is enough.** `PlayMediaHandler` answers `handle` with `.success` and plays in the app's process. If the music doesn't start from closed, or stops when Siri's card goes away, the answer needs to be `.handleInApp` (the app is started in the background and plays in `application(_:handle:)`).
