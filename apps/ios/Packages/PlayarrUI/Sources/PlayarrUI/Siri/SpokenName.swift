@@ -13,6 +13,9 @@ struct SpokenName: Hashable, Sendable {
     words = parts.joined(separator: " ")
   }
 
+  /// The same name. A name of punctuation alone ("?!", "…") names nothing, so it matches nothing.
+  func matches(_ other: SpokenName) -> Bool { !words.isEmpty && words == other.words }
+
   /// Whether `other`'s words come in this name, whole and in order ("wind down tonight" contains "wind down").
   func contains(_ other: SpokenName) -> Bool { !other.words.isEmpty && " \(words) ".contains(" \(other.words) ") }
 }

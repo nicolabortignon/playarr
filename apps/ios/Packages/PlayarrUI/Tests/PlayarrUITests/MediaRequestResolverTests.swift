@@ -148,6 +148,73 @@ import Testing
     }
   }
 
+  @Test func aMixKeptFromBeforePlaysItsDownloadOutOfReach() async throws {
+    let api = FakeAPI.demoLibrary()
+    let session = demoSession(api: api)
+    await session.mixes.load()
+    for path in ["/api/search", "/api/mixes", "/api/mixes/vibes", "/api/playlists"] { api.fail(.get, path, with: APIError.offline) }
+    let pin = PinnedDownload(key: PinnedDownload.Key.mix("vibes"), title: "Your vibes", href: "/mixes/vibes", tracks: Demo.protectionTracks)
+    let choice = try await MediaRequestResolver(session: session, downloads: { [pin] }).resolve(MediaRequest(name: "your vibes"))
+    #expect(choice == .mix(key: "vibes", title: "Your vibes"))
+    try await QuickPlay(session: session, downloads: { [pin] }).play(choice)
+    #expect(session.player.queue.queue.map(\.title) == Demo.protectionTracks.map(\.title))
+  }
+
+  @Test func onlyAnArtistMisheardFindsTheNearest() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/search", SearchResults(artists: [Demo.otherArtist], albums: [], tracks: [], near: true))
+    #expect(try await resolve(MediaRequest(artist: "Portished"), api: api) == .artist(id: Demo.otherArtist.id, name: "Portishead"))
+  }
+
+  @Test func theArtistSaidNarrowsTheArtists() async {
+    await #expect(throws: QuickPlay.Failure.notFound("attack")) { try await resolve(MediaRequest(name: "attack", artist: "Portishead")) }
+  }
+
+  @Test func aMoodWordWithAnArtistIsAName() async throws {
+    // "Play Angel by Massive Attack" never plays a mix, even with a mood word in it.
+    var song = track("Angel")
+    song.title = "Sleep"
+    let api = withMoodMix(.winddown, title: "Wind down")
+    api.on(.get, "/api/search", SearchResults(artists: [], albums: [], tracks: [song]))
+    #expect(try await resolve(MediaRequest(name: "something to sleep", artist: "Massive Attack"), api: api) == .song(song))
+  }
+
+  @Test func aMoodWeCantPlayIsFeelingLucky() async throws {
+    let api = FakeAPI.demoLibrary()
+    // A mood this app doesn't know, and one whose mix this server hasn't made (the demo has no Chill mix).
+    #expect(try await resolve(MediaRequest(moods: ["melancholy"]), api: api) == .feelingLucky)
+    #expect(try await resolve(MediaRequest(moods: ["chill"]), api: api) == .feelingLucky)
+    #expect(!api.calls.contains { $0.path == "/api/search" })
+  }
+
+  @Test func aPlaylistNeedsNoSearch() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.fail(.get, "/api/search", status: 500, "The library is being scanned.")
+    #expect(try await resolve(MediaRequest(kind: .playlist, name: "late night"), api: api) == .playlist(id: Demo.playlist.id, name: Demo.playlist.name, shuffle: false))
+    await #expect(throws: QuickPlay.Failure.notFound("Road trip")) { try await resolve(MediaRequest(kind: .playlist, name: "Road trip"), api: api) }
+    #expect(api.calls(.get, "/api/search").isEmpty)
+  }
+
+  @Test func aPlaylistOutOfReach() async throws {
+    let api = FakeAPI()
+    api.fail(.get, "/api/playlists", with: APIError.offline)
+    let pin = PinnedDownload(key: PinnedDownload.Key.playlist(Demo.playlist.id), title: Demo.playlist.name, href: "/playlists/\(Demo.playlist.id)", tracks: Demo.mezzanineTracks)
+    #expect(try await resolve(MediaRequest(kind: .playlist, name: "late night"), api: api, downloads: [pin]) == .download(key: pin.key, title: pin.title, shuffle: false))
+    await #expect(throws: QuickPlay.Failure.unreachable) { try await resolve(MediaRequest(kind: .playlist, name: "Road trip"), api: api, downloads: [pin]) }
+    api.fail(.get, "/api/playlists", status: 500, "The database is locked.")
+    await #expect(throws: QuickPlay.Failure.server("The database is locked.")) { try await resolve(MediaRequest(kind: .playlist, name: "Road trip"), api: api) }
+  }
+
+  @Test func punctuationAloneNamesNothing() async throws {
+    var odd = Demo.mix
+    odd.title = "?!"
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/mixes", [odd])
+    await #expect(throws: QuickPlay.Failure.notFound("…")) { try await resolve(MediaRequest(name: "…"), api: api) }
+    #expect(!SpokenName("!!!").matches(SpokenName("?")))
+    #expect(SpokenName("Sigur Rós").matches(SpokenName("sigur ros")))
+  }
+
   @Test func namesAreComparedLoosely() {
     #expect(SpokenName("The Beatles") == SpokenName("beatles"))
     #expect(SpokenName("Sigur Rós") == SpokenName("sigur ros"))

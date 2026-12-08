@@ -35,8 +35,31 @@ extension QuickPlay {
     }
   }
 
-  /// Plays `choice` on the signed-in account; a failure's text is what Siri or the car says.
+  /// Plays `choice` on the signed-in account; a failure's text is what Siri or the car says. With the server out of
+  /// reach, a mix, album, playlist or Favorites downloaded to this device plays from the download.
   public func play(_ choice: Choice) async throws(Failure) {
+    do {
+      try await start(choice)
+    } catch {
+      guard error == .unreachable, let (key, shuffle) = Self.downloaded(choice),
+        let pin = downloads().first(where: { $0.key == key }), !pin.tracks.isEmpty
+      else { throw error }
+      try signedIn().player.play(pin.tracks, source: PlaySource(label: pin.title, href: pin.href), shuffle: shuffle)
+    }
+  }
+
+  /// The download that stands in for `choice` out of reach (`PinnedDownload.Key`), and whether it plays shuffled.
+  static func downloaded(_ choice: Choice) -> (key: String, shuffle: Bool)? {
+    switch choice {
+    case .mix(let key, _): (PinnedDownload.Key.mix(key), false)
+    case .album(let id, _, _, let shuffle): (PinnedDownload.Key.album(id), shuffle)
+    case .playlist(let id, _, let shuffle): (PinnedDownload.Key.playlist(id), shuffle)
+    case .favorites(let shuffle): (PinnedDownload.Key.favorites, shuffle)
+    default: nil
+    }
+  }
+
+  private func start(_ choice: Choice) async throws(Failure) {
     switch choice {
     case .feelingLucky: try await feelingLucky()
     case .favorites(let shuffle): try await playFavorites(shuffle: shuffle)

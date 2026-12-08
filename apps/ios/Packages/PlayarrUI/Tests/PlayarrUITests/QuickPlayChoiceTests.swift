@@ -125,6 +125,57 @@ import Testing
     }
   }
 
+  @Test func outOfReachADownloadStandsIn() async throws {
+    let api = FakeAPI.demoLibrary()
+    api.fail(.get, "/api/mixes/vibes", with: APIError.offline)
+    api.fail(.get, "/api/albums/\(Demo.dummy.id)", with: APIError.offline)
+    api.fail(.get, "/api/playlists/\(Demo.playlist.id)", with: APIError.offline)
+    api.fail(.get, "/api/favorites", with: APIError.offline)
+    let session = demoSession(api: api)
+    let mix = PinnedDownload(key: PinnedDownload.Key.mix("vibes"), title: "Your vibes", href: "/mixes/vibes", tracks: Demo.protectionTracks)
+    let album = PinnedDownload(key: PinnedDownload.Key.album(Demo.dummy.id), title: "Dummy", href: "/albums/\(Demo.dummy.id)", tracks: Demo.dummyTracks)
+    let playlist = PinnedDownload(key: PinnedDownload.Key.playlist(Demo.playlist.id), title: Demo.playlist.name, href: "/playlists/\(Demo.playlist.id)", tracks: Demo.mezzanineTracks)
+    let favorites = PinnedDownload(key: PinnedDownload.Key.favorites, title: "Favorites", href: "/favorites", tracks: [Demo.mezzanineTracks[1]])
+    let quick = QuickPlay(session: session, downloads: { [mix, album, playlist, favorites] })
+
+    try await quick.play(.mix(key: "vibes", title: "Your vibes"))
+    #expect(session.player.queue.queue.map(\.title) == Demo.protectionTracks.map(\.title))
+    #expect(session.player.queue.source == PlaySource(label: "Your vibes", href: "/mixes/vibes"))
+    #expect(!session.player.queue.shuffle)
+
+    try await quick.play(.album(id: Demo.dummy.id, title: "Dummy", artist: "Portishead", shuffle: true))
+    #expect(Set(session.player.queue.queue.map(\.title)) == Set(Demo.dummyTracks.map(\.title)))
+    #expect(session.player.queue.source == PlaySource(label: "Dummy", href: album.href))
+    #expect(session.player.queue.shuffle)
+
+    try await quick.play(.playlist(id: Demo.playlist.id, name: Demo.playlist.name, shuffle: false))
+    #expect(session.player.queue.queue.map(\.title) == Demo.mezzanineTracks.map(\.title))
+    #expect(!session.player.queue.shuffle)
+
+    try await quick.play(.favorites(shuffle: false))
+    #expect(session.player.queue.queue.map(\.title) == ["Risingson"])
+  }
+
+  @Test func outOfReachWithNothingDownloaded() async {
+    let api = FakeAPI.demoLibrary()
+    api.fail(.get, "/api/mixes/vibes", with: APIError.offline)
+    api.fail(.get, "/api/albums/\(Demo.dummy.id)", with: APIError.offline)
+    let session = demoSession(api: api)
+    // Another album downloaded, and this one downloaded with no songs left: neither stands in.
+    let other = PinnedDownload(key: PinnedDownload.Key.album(Demo.mezzanine.id), title: "Mezzanine", href: "/albums/\(Demo.mezzanine.id)", tracks: Demo.mezzanineTracks)
+    let empty = PinnedDownload(key: PinnedDownload.Key.album(Demo.dummy.id), title: "Dummy", href: "/albums/\(Demo.dummy.id)", tracks: [])
+    let quick = QuickPlay(session: session, downloads: { [other, empty] })
+    await #expect(throws: QuickPlay.Failure.unreachable) { try await quick.play(.mix(key: "vibes", title: "Your vibes")) }
+    await #expect(throws: QuickPlay.Failure.unreachable) {
+      try await quick.play(.album(id: Demo.dummy.id, title: "Dummy", artist: "Portishead", shuffle: false))
+    }
+    // A server that answers with an error doesn't fall back.
+    api.fail(.get, "/api/albums/\(Demo.mezzanine.id)", status: 500, "Lidarr is down")
+    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) {
+      try await quick.play(.album(id: Demo.mezzanine.id, title: "Mezzanine", artist: "Massive Attack", shuffle: false))
+    }
+  }
+
   @Test func nothingToPlay() async {
     let api = FakeAPI.demoLibrary()
     api.on(.get, "/api/artists/7/tracks", [Track]())

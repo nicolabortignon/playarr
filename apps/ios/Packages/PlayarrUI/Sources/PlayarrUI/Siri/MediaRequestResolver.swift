@@ -31,6 +31,11 @@ public struct MediaRequestResolver {
     "a", "an", "bit", "of", "more", "really", "very", "little", "help", "get",
   ]
 
+  /// Every mood word with its kind, as whole words, the longest first (so "chill out" goes before "chill").
+  static let moodPhrases: [(kind: MixKind, phrase: String)] = moodWords
+    .flatMap { kind, words in words.map { (kind: kind, phrase: " \(SpokenName($0).words) ") } }
+    .sorted { $0.phrase.count > $1.phrase.count }
+
   public func resolve(_ request: MediaRequest) async throws(QuickPlay.Failure) -> QuickPlay.Choice {
     if request.moreLikeThis { return .radioFromCurrent }
     let shuffle = request.shuffle ?? false
@@ -40,12 +45,15 @@ public struct MediaRequestResolver {
     // Mixes and playlists that can't be had count as none.
     let mixes = await loadedMixes()
     if let name = request.name, request.kind == .unspecified || request.kind == .playlist,
-      let mix = mixes.first(where: { SpokenName($0.title) == SpokenName(name) }) {
+      let mix = mixes.first(where: { SpokenName($0.title).matches(SpokenName(name)) }) {
       return .mix(key: mix.key, title: mix.title)
     }
     let mood = Self.mood(in: request)
     let moodMix = mood.flatMap { mood in mixes.first { $0.kind == mood.kind } }.map { QuickPlay.Choice.mix(key: $0.key, title: $0.title) }
     if let mood, !mood.bare, let moodMix { return moodMix }
+    // Moods alone that can't be played ("something melancholy", or a mood mix this server hasn't made): play something.
+    if request.name == nil, request.artist == nil, request.album == nil { return .feelingLucky }
+    if request.kind == .playlist { return try await playlist(for: request, shuffle: shuffle) }
 
     let found: Matches
     do {
@@ -61,23 +69,22 @@ public struct MediaRequestResolver {
     throw .notFound(request.name ?? request.album ?? request.artist ?? "that")
   }
 
-  /// The mood asked for: one Siri heard as a mood (any kind said), or a name made only of mood words with nothing else
-  /// named. `bare` when the name is the mood word alone, with nothing around it ("Focus", not "something to focus"):
+  /// The mood asked for: one Siri heard as a mood (any kind said), or a name made only of mood words, with no artist or
+  /// album named. `bare` when the name is the mood word alone, with nothing around it ("Focus", not "something to focus"):
   /// that could be a song's name too, so it gives way to an exact one.
   static func mood(in request: MediaRequest) -> (kind: MixKind, bare: Bool)? {
     let heard = request.moods.map(SpokenName.init)
     if let kind = moodWords.first(where: { _, words in words.contains { word in heard.contains { $0.contains(SpokenName(word)) } } })?.0 {
       return (kind, false)
     }
-    guard request.kind == .unspecified, let name = request.name else { return nil }
+    guard request.kind == .unspecified, request.artist == nil, request.album == nil, let name = request.name else { return nil }
     let words = SpokenName(name).words.split(separator: " ").map(String.init)
     let named = words.filter { !fillerWords.contains($0) }
     guard !named.isEmpty else { return nil }
     // What's left must be mood words and nothing else, the longest phrases taken first.
     var rest = " \(named.joined(separator: " ")) "
     var kind: MixKind?
-    let phrases = moodWords.flatMap { kind, words in words.map { (kind, " \(SpokenName($0).words) ") } }.sorted { $0.1.count > $1.1.count }
-    for (phraseKind, phrase) in phrases where rest.contains(phrase) {
+    for (phraseKind, phrase) in moodPhrases where rest.contains(phrase) {
       rest = rest.replacingOccurrences(of: phrase, with: " ")
       kind = kind ?? phraseKind
     }
@@ -91,33 +98,37 @@ public struct MediaRequestResolver {
     var near: QuickPlay.Choice?
   }
 
-  /// The server's search, then the account's playlists. Throws when the search can't be had.
+  /// The server's search, then the account's playlists. Throws when the search can't be had. Something named
+  /// (`name`, `album` or `artist`) and not a playlist: those are `playlist(for:shuffle:)`'s.
   private func fromLibrary(_ request: MediaRequest, shuffle: Bool) async throws -> Matches {
     let query = request.name ?? request.album ?? request.artist ?? ""
     let results = try await session.api.send(API.Search.library(query))
-    let artist = request.artist.map(SpokenName.init)
-    let byArtist: (String) -> Bool = { name in artist.map { SpokenName(name) == $0 } ?? true }
+    // The artist said narrows what's found by something else's name ("Teardrop by Massive Attack"). Searched by the
+    // artist's own name, the search's nearest artist is still the one meant ("Play Portished").
+    let artist = query == request.artist ? nil : request.artist.map(SpokenName.init)
+    let byArtist: (String) -> Bool = { name in artist.map { SpokenName(name).matches($0) } ?? true }
+    let artists = results.artists.filter { byArtist($0.name) }
     let albums = results.albums.filter { byArtist($0.artistName) }
     let tracks = results.tracks.filter { byArtist($0.artistName) }
     let said = SpokenName(query)
     let albumChoice: (Album) -> QuickPlay.Choice = { .album(id: $0.id, title: $0.title, artist: $0.artistName, shuffle: shuffle) }
     let artistChoice: (Artist) -> QuickPlay.Choice = { .artist(id: $0.id, name: $0.name) }
-    let exactArtist = results.artists.first { SpokenName($0.name) == said }
-    let exactAlbum = albums.first { SpokenName($0.title) == said }
-    let exactTrack = tracks.first { SpokenName($0.title) == said }
+    let exactArtist = artists.first { SpokenName($0.name).matches(said) }
+    let exactAlbum = albums.first { SpokenName($0.title).matches(said) }
+    let exactTrack = tracks.first { SpokenName($0.title).matches(said) }
 
     switch request.kind {
-    case .artist: return Matches(exact: (exactArtist ?? results.artists.first).map(artistChoice))
+    case .artist: return Matches(exact: (exactArtist ?? artists.first).map(artistChoice))
     case .album: return Matches(exact: (exactAlbum ?? albums.first).map(albumChoice))
     case .song: return Matches(exact: (exactTrack ?? tracks.first).map { .song($0) })
-    case .playlist: return Matches(exact: await playlist(named: said, shuffle: shuffle))
+    case .playlist: return Matches()
     case .unspecified:
       // Siri often fills only the artist ("Play Portishead") or only the album.
-      if request.name == nil, request.album == nil, let found = exactArtist ?? results.artists.first {
+      if request.name == nil, request.album == nil, let found = exactArtist ?? artists.first {
         return Matches(exact: artistChoice(found))
       }
       if request.name == nil, let found = exactAlbum ?? albums.first { return Matches(exact: albumChoice(found)) }
-      let near = results.artists.first.map(artistChoice) ?? albums.first.map(albumChoice) ?? tracks.first.map { .song($0) }
+      let near = artists.first.map(artistChoice) ?? albums.first.map(albumChoice) ?? tracks.first.map { .song($0) }
       if let found = exactArtist { return Matches(exact: artistChoice(found)) }
       if let found = exactAlbum { return Matches(exact: albumChoice(found)) }
       if let found = exactTrack { return Matches(exact: .song(found)) }
@@ -127,7 +138,18 @@ public struct MediaRequestResolver {
 
   private func playlist(named said: SpokenName, shuffle: Bool) async -> QuickPlay.Choice? {
     if session.playlists.playlists == nil { await session.playlists.load() }
-    return session.playlists.playlists?.first { SpokenName($0.name) == said }.map { .playlist(id: $0.id, name: $0.name, shuffle: shuffle) }
+    return session.playlists.playlists?.first { SpokenName($0.name).matches(said) }.map { .playlist(id: $0.id, name: $0.name, shuffle: shuffle) }
+  }
+
+  /// "Play the playlist …": the account's playlists, no search. When they can't be had, a download by that name, else
+  /// why not.
+  private func playlist(for request: MediaRequest, shuffle: Bool) async throws(QuickPlay.Failure) -> QuickPlay.Choice {
+    let name = request.name ?? request.album ?? request.artist ?? ""
+    if let found = await playlist(named: SpokenName(name), shuffle: shuffle) { return found }
+    if session.playlists.playlists != nil { throw .notFound(name) }
+    if let choice = Self.match(request, in: downloads()) { return choice }
+    if let reason = session.playlists.error, reason != APIError.offline.localizedDescription { throw .server(reason) }
+    throw .unreachable
   }
 
   private func loadedMixes() async -> [MixSummary] {
@@ -139,12 +161,12 @@ public struct MediaRequestResolver {
   static func match(_ request: MediaRequest, in downloads: [PinnedDownload]) -> QuickPlay.Choice? {
     if let name = request.name ?? request.album {
       let said = SpokenName(name)
-      if let pin = downloads.first(where: { SpokenName($0.title) == said }) {
+      if let pin = downloads.first(where: { SpokenName($0.title).matches(said) }) {
         return .download(key: pin.key, title: pin.title, shuffle: request.shuffle ?? false)
       }
     }
     if let artist = (request.artist ?? request.name).map(SpokenName.init),
-      let pin = downloads.first(where: { $0.tracks.contains { SpokenName($0.artistName) == artist } }) {
+      let pin = downloads.first(where: { $0.tracks.contains { SpokenName($0.artistName).matches(artist) } }) {
       return .download(key: pin.key, title: pin.title, shuffle: true)
     }
     return nil
