@@ -1,8 +1,8 @@
 import Foundation
 
 /// What Siri heard, as plain values (the app maps `INMediaSearch` onto it).
-public struct MediaRequest: Equatable, Sendable {
-  public enum Kind: Sendable { case unspecified, song, album, artist, playlist }
+public struct MediaRequest: Hashable, Sendable {
+  public enum Kind: Hashable, Sendable { case unspecified, song, album, artist, playlist }
 
   public var kind: Kind
   public var name: String?

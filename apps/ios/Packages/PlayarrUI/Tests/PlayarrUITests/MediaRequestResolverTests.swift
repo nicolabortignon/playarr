@@ -237,4 +237,14 @@ import Testing
     #expect(MediaRequestResolver.playlist(named: "…", in: playlists) == nil)
     #expect(MediaRequestResolver.playlist(named: "Road trip", in: []) == nil)
   }
+
+  /// "Add this to my favorites": Siri may hear Favorites as a playlist's name.
+  @Test func favoritesByTheirSpokenNames() {
+    #expect(MediaRequestResolver.namesFavorites("My Favorites"))
+    #expect(MediaRequestResolver.namesFavorites("favourites"))
+    #expect(MediaRequestResolver.namesFavorites("liked songs"))
+    #expect(!MediaRequestResolver.namesFavorites("Road trip"))
+    #expect(!MediaRequestResolver.namesFavorites("favorites mix"))
+    #expect(!MediaRequestResolver.namesFavorites(""))
+  }
 }

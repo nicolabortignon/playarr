@@ -15,37 +15,45 @@ final class PlayMediaHandler: NSObject, INPlayMediaIntentHandling {
   }
 
   func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
-    // Resolved again: cheap, the second time's answers come from the caches.
-    let failure: QuickPlay.Failure?
-    switch await Self.choose(MediaRequest(intent)) {
-    case .success(let choice): failure = await Self.play(choice)
-    case .failure(let reason): failure = reason
-    }
-    guard let failure else { return INPlayMediaIntentResponse(code: .success, userActivity: nil) }
+    guard let failure = await Self.play(MediaRequest(intent)) else { return INPlayMediaIntentResponse(code: .success, userActivity: nil) }
     Self.log(failure, resolving: false)
     return INPlayMediaIntentResponse(code: failure == .signedOut ? .failureRequiringAppLaunch : .failure, userActivity: nil)
   }
 
-  /// What plays for `request` on the account listening.
+  /// The last request resolved, so the handle that follows the resolve plays what Siri was told without searching again
+  /// (the server's search isn't cached) and can't land on something else.
+  @MainActor private static var resolved: (request: MediaRequest, account: AccountKey, choice: QuickPlay.Choice, at: Date)?
+  /// How long a resolved request is played as resolved.
+  static let resolvedLife: TimeInterval = 30
+
+  /// What plays for `request` on the account listening; kept for the handle that follows.
   @MainActor
   static func choose(_ request: MediaRequest) async -> Result<QuickPlay.Choice, QuickPlay.Failure> {
-    let model = AppModelHolder.model
-    model?.syncSession()
-    guard let session = model?.session else { return .failure(.signedOut) }
+    guard let session = AppModelHolder.session() else { return .failure(.signedOut) }
     do {
-      return .success(try await MediaRequestResolver(session: session).resolve(request))
+      let choice = try await MediaRequestResolver(session: session).resolve(request)
+      resolved = (request, session.key, choice, Date())
+      return .success(choice)
     } catch {
       return .failure(error)
     }
   }
 
-  /// Plays `choice`; why not when it can't.
+  /// Plays `request` on the account listening: what the resolve chose for it, if it was this account's and just now,
+  /// else resolved again. Why not when it can't.
   @MainActor
-  static func play(_ choice: QuickPlay.Choice) async -> QuickPlay.Failure? {
-    let model = AppModelHolder.model
-    model?.syncSession()
+  static func play(_ request: MediaRequest) async -> QuickPlay.Failure? {
+    guard let session = AppModelHolder.session() else { return .signedOut }
+    let kept = resolved
+    resolved = nil
     do {
-      try await QuickPlay(session: model?.session).play(choice)
+      let choice: QuickPlay.Choice
+      if let kept, kept.request == request, kept.account == session.key, Date().timeIntervalSince(kept.at) < resolvedLife {
+        choice = kept.choice
+      } else {
+        choice = try await MediaRequestResolver(session: session).resolve(request)
+      }
+      try await QuickPlay(session: session).play(choice)
       return nil
     } catch {
       return error

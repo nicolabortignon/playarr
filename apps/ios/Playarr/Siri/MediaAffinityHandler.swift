@@ -5,8 +5,11 @@ import PlayarrUI
 /// "I like this song" hearts the song playing; "I don't like this" takes the heart off (plan 12).
 final class MediaAffinityHandler: NSObject, INUpdateMediaAffinityIntentHandling {
   func resolveMediaItems(for intent: INUpdateMediaAffinityIntent) async -> [INUpdateMediaAffinityMediaItemResolutionResult] {
-    guard let track = await Self.playing() else { return [.unsupported()] }
-    return [.success(with: Self.item(track))]
+    switch await Self.playing() {
+    case .success(let track): [.success(with: Self.item(track))]
+    case .failure(.signedOut): [.unsupported(forReason: .loginRequired)]
+    case .failure: [.unsupported()]
+    }
   }
 
   func resolveAffinityType(for intent: INUpdateMediaAffinityIntent) async -> INMediaAffinityTypeResolutionResult {
@@ -26,20 +29,18 @@ final class MediaAffinityHandler: NSObject, INUpdateMediaAffinityIntentHandling 
     return INUpdateMediaAffinityIntentResponse(code: code, userActivity: nil)
   }
 
-  /// The song playing on the account listening.
+  /// The song playing on the account listening: `.signedOut` or `.nothingPlaying` when there's none.
   @MainActor
-  static func playing() -> Track? {
-    let model = AppModelHolder.model
-    model?.syncSession()
-    return model?.session?.player.queue.currentTrack
+  static func playing() -> Result<Track, QuickPlay.Failure> {
+    guard let session = AppModelHolder.session() else { return .failure(.signedOut) }
+    guard let track = session.player.queue.currentTrack else { return .failure(.nothingPlaying) }
+    return .success(track)
   }
 
   /// Hearts the song playing, or takes the heart off; a failure when the server didn't take it.
   @MainActor
   static func heart(_ favorite: Bool) async -> INUpdateMediaAffinityIntentResponseCode {
-    let model = AppModelHolder.model
-    model?.syncSession()
-    guard let session = model?.session else { return .failureRequiringAppLaunch }
+    guard let session = AppModelHolder.session() else { return .failureRequiringAppLaunch }
     guard let track = session.player.queue.currentTrack else { return .failure }
     await session.favorites.set(track, favorite: favorite)
     // A change the server refused is put back (and toasted in the app).

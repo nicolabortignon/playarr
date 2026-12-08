@@ -14,7 +14,7 @@ public struct MediaRequestResolver {
     self.downloads = downloads ?? { session.player.downloads.downloads }
   }
 
-  static let favoriteWords: Set<SpokenName> = Set(
+  nonisolated static let favoriteWords: Set<SpokenName> = Set(
     ["favorites", "favourites", "my favorites", "my favourites", "hearts", "liked songs", "my likes"].map(SpokenName.init))
 
   /// Mood words → the mood mix's kind.
@@ -39,7 +39,7 @@ public struct MediaRequestResolver {
   public func resolve(_ request: MediaRequest) async throws(QuickPlay.Failure) -> QuickPlay.Choice {
     if request.moreLikeThis { return .radioFromCurrent }
     let shuffle = request.shuffle ?? false
-    if let name = request.name, Self.favoriteWords.contains(SpokenName(name)) { return .favorites(shuffle: shuffle) }
+    if let name = request.name, Self.namesFavorites(name) { return .favorites(shuffle: shuffle) }
     if request.namesNothing { return .feelingLucky }
 
     // Mixes and playlists that can't be had count as none.
@@ -134,6 +134,11 @@ public struct MediaRequestResolver {
       if let found = exactTrack { return Matches(exact: .song(found)) }
       return Matches(exact: await playlist(named: said, shuffle: shuffle), near: near)
     }
+  }
+
+  /// Whether `name` is Favorites as Siri hears it ("my favorites", "liked songs").
+  public nonisolated static func namesFavorites(_ name: String) -> Bool {
+    favoriteWords.contains(SpokenName(name))
   }
 
   /// The playlist called `name`, compared as Siri hears it ("Add this to Sunday kitchen"); nil when none is.

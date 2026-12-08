@@ -5,4 +5,10 @@ import PlayarrUI
 @MainActor
 enum AppModelHolder {
   static var model: AppModel?
+
+  /// The session of the account listening, opened first if need be; nil while signed out.
+  static func session() -> AccountSession? {
+    model?.syncSession()
+    return model?.session
+  }
 }
