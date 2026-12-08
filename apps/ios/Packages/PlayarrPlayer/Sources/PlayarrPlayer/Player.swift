@@ -311,14 +311,19 @@ public final class Player {
     showNowPlaying()
   }
 
-  /// "Start radio" on a song: it, then songs like it from the library.
+  /// "Start radio" on a song: it, then songs like it from the library. A failure is the player's notice.
   public func startRadio(_ track: Track) async {
     do {
-      let more = try await backend.radio(seeds: [track.recordingId], exclude: [track.recordingId], count: Radio.count)
-      play([track] + more, source: Radio.source(for: track))
+      try await playRadio(from: track)
     } catch {
       notice = Notice(text: "Couldn’t start a radio: \(error.localizedDescription)", isError: true)
     }
+  }
+
+  /// The song, then songs like it, throwing when they can't be had: for Siri and the car, which say why.
+  public func playRadio(from track: Track) async throws {
+    let more = try await backend.radio(seeds: [track.recordingId], exclude: [track.recordingId], count: Radio.count)
+    play([track] + more, source: Radio.source(for: track))
   }
 
   // MARK: Sleep timer

@@ -49,7 +49,12 @@ final class FakeAPI: APISending, @unchecked Sendable {
 
   /// From now on, `method path` fails as the server does: a status and its `{ error }` message.
   func fail(_ method: HTTPMethod, _ path: String, status: Int = 400, _ message: String) {
-    state.withLock { $0.answers[key(method, path)] = [.failure(APIError.server(status: status, message: message))] }
+    fail(method, path, with: APIError.server(status: status, message: message))
+  }
+
+  /// From now on, `method path` throws `error` (`APIError.offline` for a server out of reach).
+  func fail(_ method: HTTPMethod, _ path: String, with error: any Error) {
+    state.withLock { $0.answers[key(method, path)] = [.failure(error)] }
   }
 
   /// From now on, `method path` answers only once `gate` is opened (an answer that takes its time), once per opening.

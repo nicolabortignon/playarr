@@ -28,8 +28,8 @@ public struct QuickPlay {
       case .nothingPlaying: "Nothing playing."
       case .emptyLibrary: "Nothing to play yet: add some music to the library first."
       case .notDownloaded: "Not downloaded on this device."
-      case .notFound(let name): "Couldn't find \(name) in your library."
-      case .unreachable: "Can't reach your server."
+      case .notFound(let name): "Couldn’t find \(name) in your library."
+      case .unreachable: "Can’t reach your server."
       case .server(let message): message
       }
     }
@@ -71,7 +71,16 @@ public struct QuickPlay {
   public func startRadio() async throws(Failure) {
     let session = try signedIn()
     guard let track = session.player.queue.currentTrack else { throw .nothingPlaying }
-    await session.actions.startRadio(track)
+    try await playRadio(session, from: track)
+  }
+
+  /// `track`, then songs like it; unlike the app's Start radio, a failure is thrown, for Siri or the car to say.
+  func playRadio(_ session: AccountSession, from track: Track) async throws(Failure) {
+    do {
+      try await session.player.playRadio(from: track)
+    } catch {
+      throw Self.failure(error)
+    }
   }
 
   /// An album from the start, as its page's Play (a widget's Jump back in), or shuffled.
@@ -108,7 +117,12 @@ public struct QuickPlay {
     do {
       return try await call(session.api)
     } catch {
-      throw .server(error.localizedDescription)
+      throw Self.failure(error)
     }
+  }
+
+  /// What a failed call says: the server out of reach, or the server's own reason.
+  static func failure(_ error: any Error) -> Failure {
+    error as? APIError == .offline ? .unreachable : .server(error.localizedDescription)
   }
 }

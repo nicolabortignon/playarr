@@ -48,8 +48,7 @@ extension QuickPlay {
       guard !tracks.isEmpty else { throw .notFound(name) }
       session.player.play(tracks, source: PlaySource(label: name, href: "/artists/\(id)"), shuffle: true)
     case .song(let track):
-      let session = try signedIn()
-      await session.actions.startRadio(track)
+      try await playRadio(signedIn(), from: track)
     case .playlist(let id, _, let shuffle):
       let session = try signedIn()
       let playlist = try await ask(session) { try await $0.send(API.Playlists.get(id: id)) }

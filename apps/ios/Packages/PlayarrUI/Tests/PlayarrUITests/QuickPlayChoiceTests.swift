@@ -97,10 +97,51 @@ import Testing
     }
   }
 
+  @Test func aRadioThatCantStartSaysWhy() async {
+    let api = FakeAPI.demoLibrary()
+    api.fail(.post, "/api/radio", status: 500, "Lidarr is down")
+    let session = demoSession(api: api)
+    let angel = Demo.mezzanineTracks[0]
+    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) { try await QuickPlay(session: session).play(.song(angel)) }
+    #expect(session.player.queue.currentTrack == nil)
+    session.player.play(Demo.dummyTracks)
+    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) { try await QuickPlay(session: session).play(.radioFromCurrent) }
+    #expect(session.player.queue.currentTrack?.title == "Mysterons")
+    #expect(session.player.notice == nil)
+
+    // The app's own Start radio still tells it as the player's notice.
+    await session.actions.startRadio(angel)
+    #expect(session.player.notice?.text == "Couldn’t start a radio: Lidarr is down")
+  }
+
+  @Test func offlineIsUnreachable() async {
+    let api = FakeAPI.demoLibrary()
+    api.fail(.post, "/api/radio", with: APIError.offline)
+    api.fail(.get, "/api/albums/\(Demo.mezzanine.id)", with: APIError.offline)
+    let session = demoSession(api: api)
+    await #expect(throws: QuickPlay.Failure.unreachable) { try await QuickPlay(session: session).play(.song(Demo.mezzanineTracks[0])) }
+    await #expect(throws: QuickPlay.Failure.unreachable) {
+      try await QuickPlay(session: session).play(.album(id: Demo.mezzanine.id, title: "Mezzanine", artist: "Massive Attack", shuffle: false))
+    }
+  }
+
+  @Test func nothingToPlay() async {
+    let api = FakeAPI.demoLibrary()
+    api.on(.get, "/api/artists/7/tracks", [Track]())
+    let session = demoSession(api: api)
+    await #expect(throws: QuickPlay.Failure.notFound("Massive Attack")) {
+      try await QuickPlay(session: session).play(.artist(id: 7, name: "Massive Attack"))
+    }
+    let empty = PinnedDownload(key: PinnedDownload.Key.album(Demo.dummy.id), title: "Dummy", href: "/albums/\(Demo.dummy.id)", tracks: [])
+    await #expect(throws: QuickPlay.Failure.notDownloaded) {
+      try await QuickPlay(session: session, downloads: { [empty] }).play(.download(key: empty.key, title: "Dummy", shuffle: false))
+    }
+  }
+
   @Test func failuresSpeak() {
     #expect(QuickPlay.Failure.notDownloaded.errorDescription == "Not downloaded on this device.")
-    #expect(QuickPlay.Failure.notFound("Mezzanine").errorDescription == "Couldn't find Mezzanine in your library.")
-    #expect(QuickPlay.Failure.unreachable.errorDescription == "Can't reach your server.")
+    #expect(QuickPlay.Failure.notFound("Mezzanine").errorDescription == "Couldn’t find Mezzanine in your library.")
+    #expect(QuickPlay.Failure.unreachable.errorDescription == "Can’t reach your server.")
   }
 
   @Test func spokenTitles() {
