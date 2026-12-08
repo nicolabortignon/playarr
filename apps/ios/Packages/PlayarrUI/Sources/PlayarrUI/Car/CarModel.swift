@@ -4,8 +4,8 @@ import PlayarrPlayer
 /// How much a car lets a screen hold (`CPListTemplate.maximumItemCount`, `maximumSectionCount`,
 /// `CPListImageRowItem.maximumImageCount`), read when the screens are built.
 public struct CarLimits: Equatable, Sendable {
-  /// Rows across a whole template, all its sections together. `CarCatalog` counts each list row as one and each cover
-  /// in a row of covers as one, so a car's limit is never passed however it counts a row of covers.
+  /// Items across a whole template, all its sections together. `CarCatalog` counts each list row as one item and a
+  /// whole row of covers as one (a `CPListImageRowItem`, as CarPlay counts it), however many covers it holds.
   public var items: Int
   /// Sections in a template.
   public var sections: Int

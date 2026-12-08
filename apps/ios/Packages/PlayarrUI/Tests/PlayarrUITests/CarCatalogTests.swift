@@ -113,14 +113,30 @@ import Testing
     withMoods.mixes = [Demo.mix, mood(.chill, "Chill"), mood(.focus, "Deep focus"), mood(.energy, "Energy boost"), mood(.winddown, "Wind down")]
     let mixes = try tab(.mixes, withMoods)
     #expect(mixes.sections.map(\.title) == ["Made for you", "Moods"])
-    guard case .covers(_, let made) = mixes.sections[0], case .rows(_, let moods) = mixes.sections[1] else {
+    guard case .rows(_, let made) = mixes.sections[0], case .rows(_, let moods) = mixes.sections[1] else {
       Issue.record()
       return
     }
+    #expect(made.map(\.title) == ["Your vibes"])
+    #expect(made.map(\.subtitle) == ["Massive Attack and more"])
     #expect(made.map(\.art) == [.mix(Demo.mix)])
     #expect(made.map(\.action) == [.play(.mix(key: "vibes", title: "Your vibes"))])
     #expect(moods.map(\.title) == ["Chill", "Deep focus", "Energy boost", "Wind down"])
     #expect(moods.first?.action == .play(.mix(key: "chill", title: "Chill")))
+  }
+
+  @Test func everyMixMadeForYouIsListed() throws {
+    var many = shelves
+    many.mixes = (1...12).map { n in
+      var mix = Demo.mix
+      mix.key = "genre-\(n)"
+      mix.kind = .genre
+      mix.title = "Genre \(n)"
+      return mix
+    }
+    let made = try tab(.mixes, many).sections
+    #expect(made.map(\.title) == ["Made for you"])
+    #expect(made.first?.rows.count == 12)
   }
 
   @Test func onlyMoodsOrNoMixesAtAll() throws {
@@ -200,14 +216,16 @@ import Testing
     #expect(covers.count == 2)
   }
 
-  /// Each list row and each cover counts towards `items`; a row of covers stops where the template's items run out.
-  @Test func itemsCountEveryRowAndCoverAcrossATemplate() throws {
-    // Feeling lucky, Play my Favorites, then two covers.
+  /// Each list row counts as one item towards `items`, and so does a whole row of covers (one `CPListImageRowItem`),
+  /// however many covers it holds.
+  @Test func itemsCountEachListRowAndEachRowOfCoversAcrossATemplate() throws {
+    // Feeling lucky, Play my Favorites, Jump back in's three covers, Recently added's three.
     let four = try tab(.home, limits: CarLimits(items: 4, sections: 10, coversPerRow: 8))
-    #expect(four.sections.map(\.rows.count) == [2, 2])
+    #expect(four.sections.map(\.rows.count) == [2, 3, 3])
+    // The items run out after Jump back in: Recently added is left out rather than shown empty.
     let three = try tab(.home, limits: CarLimits(items: 3, sections: 10, coversPerRow: 8))
-    #expect(three.sections.map(\.rows.count) == [2, 1])
-    // Out of covers: Recently added is left out rather than shown empty.
+    #expect(three.sections.map(\.title) == [nil, "Jump back in"])
+    #expect(three.sections.map(\.rows.count) == [2, 3])
     let two = try tab(.home, limits: CarLimits(items: 2, sections: 10, coversPerRow: 8))
     #expect(two.sections.map(\.rows.count) == [2])
 

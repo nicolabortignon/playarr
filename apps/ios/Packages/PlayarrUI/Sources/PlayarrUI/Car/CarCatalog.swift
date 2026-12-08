@@ -90,7 +90,7 @@ public enum CarCatalog {
     return sections
   }
 
-  /// The mixes made for this account as covers, then the mood mixes as a list; none yet says they're on their way.
+  /// Every mix made for this account, then the mood mixes, each a list; none yet says they're on their way.
   static func mixes(_ mixes: [MixSummary]) -> [CarSection] {
     guard !mixes.isEmpty else {
       return [.rows(header: nil, [CarRow(id: "empty:mixes", title: PageLines.mixes.title, subtitle: PageLines.mixes.hint)])]
@@ -98,7 +98,7 @@ public enum CarCatalog {
     let moods = mixes.filter { moodKinds.contains($0.kind) }
     let made = mixes.filter { !moodKinds.contains($0.kind) }
     var sections: [CarSection] = []
-    if !made.isEmpty { sections.append(.covers(title: "Made for you", made.map(mixRow))) }
+    if !made.isEmpty { sections.append(.rows(header: "Made for you", made.map(mixRow))) }
     if !moods.isEmpty { sections.append(.rows(header: "Moods", moods.map(mixRow))) }
     return sections
   }
@@ -145,9 +145,10 @@ public enum CarCatalog {
     CarRow(id: "mix:\(mix.key)", title: mix.title, subtitle: mix.subtitle, art: .mix(mix), action: .play(.mix(key: mix.key, title: mix.title)))
   }
 
-  /// `sections` cut to the car's limits, in order: at most `limits.sections` sections and `limits.items` rows across
-  /// them all, each list row and each cover counting as one; a row of covers holds at most `limits.coversPerRow`. A
-  /// row seen before in the template (by id) is left out, and so is a section left with no rows.
+  /// `sections` cut to the car's limits, in order: at most `limits.sections` sections and `limits.items` items across
+  /// them all, each list row counting as one item and a whole row of covers as one (CarPlay's `CPListImageRowItem`),
+  /// however many covers it holds; a row of covers holds at most `limits.coversPerRow`. A row seen before in the
+  /// template (by id) is left out, and so is a section left with no rows.
   static func fitted(_ sections: [CarSection], to limits: CarLimits) -> [CarSection] {
     var items = max(0, limits.items)
     var seen = Set<String>()
@@ -155,10 +156,15 @@ public enum CarCatalog {
     for section in sections {
       guard kept.count < limits.sections, items > 0 else { break }
       var rows = section.rows.filter { seen.insert($0.id).inserted }
-      if case .covers = section { rows = Array(rows.prefix(max(0, limits.coversPerRow))) }
-      rows = Array(rows.prefix(items))
-      guard !rows.isEmpty else { continue }
-      items -= rows.count
+      if case .covers = section {
+        rows = Array(rows.prefix(max(0, limits.coversPerRow)))
+        guard !rows.isEmpty else { continue }
+        items -= 1
+      } else {
+        rows = Array(rows.prefix(items))
+        guard !rows.isEmpty else { continue }
+        items -= rows.count
+      }
       switch section {
       case .rows(let header, _): kept.append(.rows(header: header, rows))
       case .covers(let title, _): kept.append(.covers(title: title, rows))
