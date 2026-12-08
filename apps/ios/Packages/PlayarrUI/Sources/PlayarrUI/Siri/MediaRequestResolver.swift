@@ -136,6 +136,12 @@ public struct MediaRequestResolver {
     }
   }
 
+  /// The playlist called `name`, compared as Siri hears it ("Add this to Sunday kitchen"); nil when none is.
+  public nonisolated static func playlist(named name: String, in playlists: [PlaylistSummary]) -> PlaylistSummary? {
+    let said = SpokenName(name)
+    return playlists.first { SpokenName($0.name).matches(said) }
+  }
+
   private func playlist(named said: SpokenName, shuffle: Bool) async -> QuickPlay.Choice? {
     if session.playlists.playlists == nil { await session.playlists.load() }
     return session.playlists.playlists?.first { SpokenName($0.name).matches(said) }.map { .playlist(id: $0.id, name: $0.name, shuffle: shuffle) }

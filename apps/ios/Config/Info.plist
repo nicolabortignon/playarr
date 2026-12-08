@@ -31,6 +31,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INPlayMediaIntent</string>
+		<string>INUpdateMediaAffinityIntent</string>
+		<string>INAddMediaIntent</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -46,6 +52,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Playarr looks for your music servers on this network.</string>
+	<key>NSSiriUsageDescription</key>
+	<string>Siri plays your library when you ask, like “Play Mezzanine on Playarr”.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

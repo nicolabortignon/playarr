@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import Intents
 import PlayarrAPI
 import PlayarrPlayer
 import PlayarrUI
@@ -16,6 +17,10 @@ struct PlayarrApp: App {
     _model = State(initialValue: model)
     // The Shortcuts actions and Siri find the app's model through this (`@Dependency`), even when they start it.
     AppDependencyManager.shared.add(dependency: model)
+    // Siri's handlers and the CarPlay scene find it through this.
+    AppModelHolder.model = model
+    // The account's playlist and mix names, for Siri to hear as names; the live app's only.
+    if !Self.underUITests { model.siriNames = SiriNames(set: Self.tellSiri) }
   }
 
   var body: some Scene {
@@ -39,10 +44,33 @@ struct PlayarrApp: App {
       // No scroll bars anywhere: every page, list and sheet below inherits this.
       .scrollIndicators(.hidden)
       .onOpenURL { model.open($0) }
+      // Siri's permission, asked once a session is open (plan 12).
+      .task(id: model.session != nil) { if model.session != nil, !Self.underUITests { await Self.askSiri() } }
       #if DEBUG
         // A UI test may hand over a session it started on a dev server (AccountsUITests).
         .task { if ProcessInfo.processInfo.arguments.contains("-UITests") { await model.signInForUITests() } }
       #endif
+  }
+
+  /// Whether a UI test launched the app (any `-UITests…` argument): Siri is left alone then. Never in Release builds.
+  static var underUITests: Bool {
+    #if DEBUG
+      ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-UITests") }
+    #else
+      false
+    #endif
+  }
+
+  /// Gives Siri the names it should know (`.mediaPlaylistTitle`); none clears them.
+  static func tellSiri(_ names: [String]) {
+    INVocabulary.shared().setVocabularyStrings(NSOrderedSet(array: names), of: .mediaPlaylistTitle)
+  }
+
+  /// Asks for Siri the first time only. Nonisolated, so the handler the system calls on a thread of its own isn't the
+  /// main actor's.
+  nonisolated static func askSiri() async {
+    guard INPreferences.siriAuthorizationStatus() == .notDetermined else { return }
+    await withCheckedContinuation { asked in INPreferences.requestSiriAuthorization { _ in asked.resume() } }
   }
 
   /// The app's model: the live one. Debug builds take the UI tests' launch arguments first (`uiTestModel`); TestFlight's

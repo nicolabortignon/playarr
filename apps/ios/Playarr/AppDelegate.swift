@@ -1,10 +1,12 @@
+import Intents
 import PlayarrPlayer
 import PlayarrUI
 import UIKit
 
 /// The app's side of downloads on the background session: the session is made at launch, so a relaunch for finished
 /// downloads reconnects to it, and the system's completion handler is called once it has handed over every event. At
-/// launch it also asks MetricKit for the app's hang and crash reports (`HangReports`, for Copy diagnostics).
+/// launch it also asks MetricKit for the app's hang and crash reports (`HangReports`, for Copy diagnostics). Siri's media
+/// requests are handled here, in the app's process, where the player and the session live (plan 12).
 final class AppDelegate: NSObject, UIApplicationDelegate {
   private var finishBackgroundEvents: (() -> Void)?
 
@@ -17,6 +19,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   /// Every screen turns; an iPhone not upside down (`OrientationPolicy`).
   func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
     OrientationPolicy.mask
+  }
+
+  /// "Play … on Playarr", "I like this song", "Add this to <playlist>".
+  func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+    switch intent {
+    case is INPlayMediaIntent: PlayMediaHandler()
+    case is INUpdateMediaAffinityIntent: MediaAffinityHandler()
+    case is INAddMediaIntent: AddMediaHandler()
+    default: nil
+    }
   }
 
   func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {

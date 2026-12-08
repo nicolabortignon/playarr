@@ -224,4 +224,17 @@ import Testing
     #expect(SpokenName("wind down tonight").contains(SpokenName("Wind Down")))
     #expect(!SpokenName("winddown").contains(SpokenName("wind down")))
   }
+
+  /// "Add this to Sunday kitchen": the playlist said, among those Siri may add to, compared loosely.
+  @Test func aPlaylistByItsSpokenName() {
+    let kitchen = Listening.summary(Listening.playlist(7, "The Sunday Kitchen!"))
+    let road = Listening.summary(Listening.playlist(5, "Road trip"))
+    let odd = Listening.summary(Listening.playlist(9, "?!"))
+    let playlists = [road, kitchen, odd]
+    #expect(MediaRequestResolver.playlist(named: "sunday kitchen", in: playlists) == kitchen)
+    #expect(MediaRequestResolver.playlist(named: "ROAD TRIP", in: playlists) == road)
+    #expect(MediaRequestResolver.playlist(named: "Road", in: playlists) == nil)
+    #expect(MediaRequestResolver.playlist(named: "…", in: playlists) == nil)
+    #expect(MediaRequestResolver.playlist(named: "Road trip", in: []) == nil)
+  }
 }
