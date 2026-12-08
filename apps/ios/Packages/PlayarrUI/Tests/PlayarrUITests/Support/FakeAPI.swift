@@ -18,6 +18,8 @@ final class FakeAPI: APISending, @unchecked Sendable {
   private enum Answer {
     case json(String)
     case failure(any Error)
+    /// Worked out from the call's query (a search answering what was typed).
+    case reply(@Sendable ([URLQueryItem]) -> String)
   }
 
   private struct State {
@@ -36,6 +38,11 @@ final class FakeAPI: APISending, @unchecked Sendable {
   /// From now on, `method path` answers this value.
   func on(_ method: HTTPMethod, _ path: String, _ value: some Encodable) {
     on(method, path, json: Self.json(value))
+  }
+
+  /// From now on, `method path` answers what `answer` makes of the call's query parameters.
+  func on<T: Encodable>(_ method: HTTPMethod, _ path: String, answering answer: @escaping @Sendable ([URLQueryItem]) -> T) {
+    state.withLock { $0.answers[key(method, path)] = [.reply { Self.json(answer($0)) }] }
   }
 
   /// Answered after the answers already queued for `method path`.
@@ -97,6 +104,8 @@ final class FakeAPI: APISending, @unchecked Sendable {
       throw APIError.server(status: 404, message: "No fake answer for \(endpoint.method.rawValue) \(endpoint.path)")
     case .failure(let error):
       throw error
+    case .reply(let answer):
+      return try JSONDecoder().decode(T.self, from: Data(answer(endpoint.query).utf8))
     case .json(let text):
       return try JSONDecoder().decode(T.self, from: Data((text.isEmpty ? "{}" : text).utf8))
     }
