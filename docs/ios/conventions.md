@@ -16,8 +16,8 @@ The names, folders, commands and habits the iOS app's code follows. Read this be
 | Deployment target | iOS 26.0. The Swift packages also declare macOS 26, so `swift test` runs on the Mac. |
 | Swift | Swift 6 language mode (`SWIFT_VERSION: "6.0"` in `project.yml`; packages use tools version 6.2) |
 | Devices | iPhone and iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) |
-| `Info.plist` | Background mode `audio` only (background `URLSession` downloads need none); `ITSAppUsesNonExemptEncryption` false; the `playarr` URL scheme; Bonjour `_playarr._tcp` with a Local Network usage text; `NSAllowsLocalNetworking`; the exported type `me.tracklistme.playarr.tracks` for dragging songs; Siri's media intents (`INIntentsSupported`: `INPlayMediaIntent`, `INUpdateMediaAffinityIntent`, `INAddMediaIntent`, handled in the app) with a Siri usage text |
-| Entitlements | Siri (`com.apple.developer.siri`, the app only), and the App Group `group.me.tracklistme.playarr`, for the app (`Config/Playarr.entitlements`) and the widget extension (`PlayarrWidgets/PlayarrWidgets.entitlements`), where the app hands the widgets their snapshot. The extension's bundle id is `me.tracklistme.playarr.widgets` |
+| `Info.plist` | Background mode `audio` only (background `URLSession` downloads need none); `ITSAppUsesNonExemptEncryption` false; the `playarr` URL scheme; Bonjour `_playarr._tcp` with a Local Network usage text; `NSAllowsLocalNetworking`; the exported type `me.tracklistme.playarr.tracks` for dragging songs; Siri's media intents (`INIntentsSupported`: `INPlayMediaIntent`, `INUpdateMediaAffinityIntent`, `INAddMediaIntent`, handled in the app) with a Siri usage text; the CarPlay scene (`UISceneConfigurations` → `CPTemplateApplicationSceneSessionRoleApplication`: `CPTemplateApplicationScene`, configuration `CarPlay`, delegate `$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate`), with `UIApplicationSupportsMultipleScenes` false and no phone scene declared (SwiftUI's `WindowGroup` keeps it) |
+| Entitlements | Siri (`com.apple.developer.siri`, the app only), and the App Group `group.me.tracklistme.playarr`, for the app (`Config/Playarr.entitlements`) and the widget extension (`PlayarrWidgets/PlayarrWidgets.entitlements`), where the app hands the widgets their snapshot. The extension's bundle id is `me.tracklistme.playarr.widgets`. CarPlay audio (`com.apple.developer.carplay-audio`) comes only once Apple grants it (requested 2026-12-08): never add it before, as the distribution profile wouldn't carry it and TestFlight's export would fail |
 | Privacy manifest | `Playarr/PrivacyInfo.xcprivacy`: no tracking, no data collected, and a reason for each required-reason API the app and its packages call (user defaults, file timestamps, disk space, system boot time; [release.md](release.md#8-the-privacy-manifest)). A new such call adds its reason there |
 
 ## 2. Repository layout
@@ -30,7 +30,7 @@ apps/ios/
 ├── build/             # gitignored: DerivedData, archives, crashes/, screens-covers/
 ├── Config/            # Base.xcconfig (versions, team, bundle id), Info.plist, Playarr.entitlements
 ├── Playarr/           # app target: PlayarrApp.swift, AppDelegate.swift, AppModelHolder.swift, Intents/, Siri/,
-│                      # Assets.xcassets, PrivacyInfo.xcprivacy
+│                      # CarPlay/, Assets.xcassets, PrivacyInfo.xcprivacy
 ├── Packages/
 │   ├── PlayarrAPI/    # Sources/PlayarrAPI (+ Endpoints/), Tests/PlayarrAPITests (+ Fixtures/)
 │   ├── PlayarrPlayer/ # Sources/PlayarrPlayer, Tests/PlayarrPlayerTests (+ Support/)

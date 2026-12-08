@@ -119,3 +119,26 @@ Only a device can settle these:
 
 - [ ] **How Siri fills `INMediaSearch`** for each phrase above (`mediaType`, `mediaName`, `artistName`, `albumName`, `moodNames`, `reference`): the logs leave names out, so attach Xcode's debugger and break in `MediaRequest.init(_:)` (`Playarr/Siri/MediaRequest+Intents.swift`). Note any phrase the resolver reads wrong.
 - [ ] **Whether `.success` is enough.** `PlayMediaHandler` answers `handle` with `.success` and plays in the app's process. If the music doesn't start from closed, or stops when Siri's card goes away, the answer needs to be `.handleInApp` (the app is started in the background and plays in `application(_:handle:)`).
+
+## CarPlay (plan 12)
+
+How the car's screens are built is in [docs/ios/README.md §5](../ios/README.md#5-app-intents-and-widgets). These wait for Apple's CarPlay entitlement: Xcode 27 shows CarPlay only on a connected iPhone whose profile carries it. Signed in to the real server, with an album, a playlist and a mix downloaded, in a car or with a CarPlay head unit. Nothing in the car ever asks you to pick up the phone.
+
+- [ ] **Connecting never starts music.** Plugging in shows Playarr's four tabs (Home, Mixes, Library, Downloads) straight away, with what the phone had loaded, and nothing plays until you tap.
+- [ ] **Home:** Feeling lucky and Play my Favorites play; Jump back in and Recently added show your covers. A cover plays its album from the start and opens Now Playing.
+- [ ] **Resume.** Pause on the phone: Home gains Resume with the song and artist, and a tap plays on from there. Play again: Resume goes.
+- [ ] **Mixes:** Made for you lists every mix made for you, each with its art; then Moods, in the order Chill, Deep focus, Energy boost, Wind down. A tap plays the mix.
+- [ ] **Library's lists:** Favorites (Play, Shuffle), Playlists (each plays from its first song), Artists A to Z (an artist opens its albums, newest first; one plays from the start), Albums (recently added first). Each opens with a back button; an empty one says what the phone's empty page says, and one that can't load says "The needle skipped."
+- [ ] **Downloads** lists what's downloaded to the phone, and each plays.
+- [ ] **What's playing** shows the now-playing bars on its row (an album, a mix, a playlist or a download).
+- [ ] **Now Playing's ♥** fills for a favorite and empties when you take the heart off, in the car or on the phone; a tap in the car changes the phone's Favorites too. **Start radio** plays songs like the one playing.
+- [ ] **Up next** lists the songs coming; a tap plays from that song and goes back to Now Playing. With nothing coming, the button is off.
+- [ ] **The album artist's button** (the album's name under the song) opens that artist's albums, and one plays from the start.
+- [ ] **Covers come in place.** A screen shows plain tiles, then each cover and mix art as it loads, without the list jumping or going back to the top. Songs changing don't flicker the tabs, and you keep your place in a list.
+- [ ] **Out of reach** (airplane mode, the downloads on the phone): Home, Mixes and Library each say "Can’t reach your server. Downloads still play."; Downloads plays. Back online, the tabs come back within a minute or two.
+- [ ] **A failure** (a row that can't play): an alert with what went wrong and OK, which closes it.
+- [ ] **Switching accounts on the phone** rebuilds the car's tabs for the other account: its covers, mixes and downloads, never the last one's.
+- [ ] **Not signed in.** Signing out on the phone turns the car to one empty screen saying "Not signed in"; signing in brings the tabs back.
+- [ ] **Siri in the car:** "Play Mezzanine on Playarr", "Play something chill on Playarr", "I like this song" and "Add this to <playlist>" work through the car's microphone, as on the phone.
+- [ ] **The car's real limits.** Note how many rows a list shows on this car (the log's `car` category says when CarPlay gave none and 12 were assumed). On a car that allows few, the moods still show under Made for you.
+- [ ] **Widgets in CarPlay:** Quick play and Now Playing appear, small; Quick play's Feeling lucky plays, and Now Playing follows the song. Signed out, check whether the widget's "Open Playarr to sign in" shows in CarPlay, which Apple's rules wouldn't allow; note it if it does.
