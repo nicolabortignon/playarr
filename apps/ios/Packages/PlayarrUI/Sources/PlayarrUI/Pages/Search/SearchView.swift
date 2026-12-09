@@ -42,6 +42,8 @@ struct SearchView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 16)
     }
+    // The keyboard comes up with the page (AppRouter.select): scrolling the results puts it away.
+    .scrollDismissesKeyboard(.immediately)
     .navigationTitle("Search")
     .searchable(text: $model.text, placement: fieldPlacement, prompt: "Search music")
     .searchFocused($searchFocused)

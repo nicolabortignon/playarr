@@ -79,7 +79,7 @@ It reads every exported type from `packages/shared/src/index.ts` and `packages/m
 
 `AppShell` is the signed-in app: `AdaptiveShell` picks the layout from the window's width (`ShellLayout`, at the web's 768-point desktop breakpoint) and switches as the window is resized without losing the page.
 
-- **iPhone, and narrow iPad windows** (`TabShell`): tabs Home, Search, Library and Queue, each a stack of pages, with the mini player (`MiniPlayer`) above the tab bar.
+- **iPhone, and narrow iPad windows** (`TabShell`): tabs Home, Search, Library and Queue, each a stack of pages, with the mini player (`MiniPlayer`) above the tab bar. Search is the tab bar's search tab (iOS 26), which only shows the page; picking it puts the cursor in its field (`AppRouter.select`, also Search in the iPad's sidebar), unless a result opened from it is still showing, and scrolling the results puts the keyboard away.
 - **iPad** (`SplitShell`): the desktop web's sidebar (`Sidebar`), the page, a side column for the queue or lyrics (`SideColumnView`), and the player bar (`PlayerBar`) along the bottom: with nothing playing, the album heard last with Resume and Feeling lucky (`IdlePlayerBar`); out of the way while the screen's keyboard is up. Keyboard shortcuts with a hardware keyboard (`PlayarrCommands`), and drag and drop of songs (`TrackDrag`).
 - **iPhone Duo**: on the cover screen the system's tabs and bar buttons stand in a column on the right; pages' backgrounds run under it and their content keeps clear of it (`UnderTheRail`). Opened, Now Playing lays out along the fold (`Fold`).
 - **Now Playing** (`NowPlayingView`) covers everything, swiped down to close: lyrics, the sleep timer, the transition sheet, up next. On the iPhone it also turns sideways.

@@ -57,6 +57,44 @@ import Testing
     #expect(router.paths[.home] == [])
   }
 
+  @Test func pickingSearchPutsTheCursorInItsField() {
+    let router = AppRouter()
+    router.select(.search)
+    #expect(router.focusSearch)
+    // Picked again (the field already has it, or it was let go): back to its first page, the cursor in the field.
+    router.focusSearch = false
+    router.open(.artist(7))
+    router.select(.search)
+    #expect(router.paths[.search] == [])
+    #expect(router.focusSearch)
+  }
+
+  @Test func comingBackToAResultOpenedFromSearchLeavesTheCursorOut() {
+    let router = AppRouter()
+    router.select(.search)
+    router.focusSearch = false
+    router.open(.artist(7))
+    router.select(.home)
+    router.select(.search)
+    #expect(router.paths[.search] == [.artist(7)])
+    #expect(!router.focusSearch)
+  }
+
+  @Test func otherTabsLeaveSearchsFieldAlone() {
+    let router = AppRouter()
+    router.select(.library)
+    router.select(.home)
+    #expect(!router.focusSearch)
+  }
+
+  @Test func searchInTheSidebarPutsTheCursorInItsField() {
+    let router = AppRouter()
+    router.select(sidebar: .albums)
+    #expect(!router.focusSearch)
+    router.select(sidebar: .search)
+    #expect(router.focusSearch)
+  }
+
   @Test func nowPlayingClosesToGoSomewhere() {
     let router = AppRouter()
     router.nowPlaying = true

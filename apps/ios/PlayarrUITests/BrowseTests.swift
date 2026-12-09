@@ -80,6 +80,31 @@ final class BrowseTests: XCTestCase {
   }
 
   @MainActor
+  func testSearchTabPutsTheCursorInTheField() {
+    let app = launch()
+    let field = app.searchFields.firstMatch
+    app.tabBars.buttons["Search"].tap()
+    // No tap on the field: it has the cursor and typing goes there.
+    XCTAssertTrue(hasCursor(field))
+    app.typeText("portis")
+    XCTAssertTrue(app.staticTexts["Top result"].waitForExistence(timeout: 5))
+    // Away and back: the cursor comes back to the field.
+    // While the field has the cursor iOS hides the other tabs; ✕ beside the field brings them back.
+    app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Cancel'}")).firstMatch.tap()
+    app.tabBars.buttons["Home"].tap()
+    XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+    app.tabBars.buttons["Search"].tap()
+    XCTAssertTrue(hasCursor(field))
+  }
+
+  /// Whether `element` has the keyboard's focus within a few seconds (the software keyboard can be hidden on a simulator).
+  @MainActor
+  private func hasCursor(_ element: XCUIElement) -> Bool {
+    let focused = NSPredicate(format: "hasKeyboardFocus == true")
+    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 5) == .completed
+  }
+
+  @MainActor
   func testAppearanceChangesTheAccent() {
     let app = launch()
     app.buttons["Account and settings"].firstMatch.tap()

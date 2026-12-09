@@ -36,19 +36,23 @@ public final class AppRouter {
     }
   }
 
-  /// Picks a tab; picking the one shown goes back to its first page, as iOS tab bars do.
+  /// Picks a tab; picking the one shown goes back to its first page, as iOS tab bars do. Search on its first page puts
+  /// the cursor in its field: iOS 26's search tab only shows the page, leaving the field for a second tap. Coming back
+  /// to a result opened from Search leaves the cursor out, so the page stays as it was left.
   public func select(_ tab: AppTab) {
     if tab == self.tab {
       paths[tab] = []
     } else {
       self.tab = tab
     }
+    if tab == .search, paths[.search]?.isEmpty ?? true { focusSearch = true }
   }
 
-  /// Picks a sidebar item, on its first page (picking the one shown goes back to it too).
+  /// Picks a sidebar item, on its first page (picking the one shown goes back to it too); Search's takes the cursor.
   public func select(sidebar item: SidebarItem) {
     sidebar = item
     detail = []
+    if item == .search { focusSearch = true }
   }
 
   /// Opens a page from the cover of a card pressed: it grows from it, and shrinks back into it (`CoverZoom`).
