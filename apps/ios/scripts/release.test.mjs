@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutSiri } from './release.mjs';
+import { APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutCarPlay, withoutSiri } from './release.mjs';
 
 test('whatsNew lists the commit subjects, without merges', () => {
   assert.equal(
@@ -48,6 +48,12 @@ test('withoutSiri tells an app signed without the Siri capability (plan 12)', ()
   assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key>\n\t<true/></dict>'), false);
   assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key><false/></dict>'), true);
   assert.equal(withoutSiri('<dict/>'), true);
+});
+
+test('withoutCarPlay tells an app signed without CarPlay audio (plan 12, phase 3)', () => {
+  assert.equal(withoutCarPlay('<dict><key>com.apple.developer.carplay-audio</key>\n\t<true/></dict>'), false);
+  assert.equal(withoutCarPlay('<dict><key>com.apple.developer.carplay-audio</key><false/></dict>'), true);
+  assert.equal(withoutCarPlay('<dict><key>com.apple.developer.siri</key><true/></dict>'), true);
 });
 
 test('uploadNeeded uploads a newer build only: one already there, or older than the last, is nothing to do', () => {

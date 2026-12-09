@@ -139,8 +139,9 @@ async function uploadBuild(cfg, app) {
     if (!existsSync(ipa)) fail(`The export finished without ${ipa}.`);
 
     // The archive is unsigned, so the entitlements come from the export's signing: a build whose app or widgets lost
-    // the App Group would install fine and show empty widgets, and one without Siri would never hear "Play … on Playarr".
-    step("Checking the app's entitlements (App Group, Siri)");
+    // the App Group would install fine and show empty widgets, one without Siri would never hear "Play … on Playarr", and
+    // one without CarPlay audio would never show in the car.
+    step("Checking the app's entitlements (App Group, Siri, CarPlay)");
     const unpacked = join(tmp, 'unpacked');
     execFileSync('ditto', ['-x', '-k', ipa, unpacked]);
     const bundle = join(unpacked, 'Payload', 'Playarr.app');
@@ -149,6 +150,7 @@ async function uploadBuild(cfg, app) {
     const missing = withoutAppGroup(entitlements);
     if (missing.length) fail(`${missing.join(' and ')} signed without the App Group ${APP_GROUP}: register it for both bundle ids in the developer portal (Identifiers → App Groups), then try again.`);
     if (withoutSiri(entitlements['Playarr.app'])) fail('Playarr.app signed without Siri: turn on SiriKit for the app\'s bundle id in the developer portal (Identifiers → Capabilities), then try again.');
+    if (withoutCarPlay(entitlements['Playarr.app'])) fail('Playarr.app signed without CarPlay audio: tick CarPlay Audio App for the app\'s bundle id in the developer portal (Identifiers → me.tracklistme.playarr → Additional Capabilities), then try again.');
 
     step('Uploading to App Store Connect');
     // altool reads the key from ~/.appstoreconnect/private_keys/AuthKey_<id>.p8, where config() found it.
@@ -188,6 +190,11 @@ export function withoutAppGroup(entitlements) {
 /** Whether the app's entitlements (as `codesign --xml` prints them) lack Siri (plan 12; Config/Playarr.entitlements). */
 export function withoutSiri(xml) {
   return !/<key>com\.apple\.developer\.siri<\/key>\s*<true\/>/.test(xml);
+}
+
+/** Whether the app's entitlements lack CarPlay audio, which Apple granted on 2026-12-08 (plan 12, phase 3). */
+export function withoutCarPlay(xml) {
+  return !/<key>com\.apple\.developer\.carplay-audio<\/key>\s*<true\/>/.test(xml);
 }
 
 /** Export options for an App Store build: cloud-managed signing, written to an .ipa for altool to upload. */
