@@ -128,6 +128,11 @@ async function uploadBuild(cfg, app) {
     '-archivePath', ARCHIVE, '-derivedDataPath', 'build/DerivedData', '-quiet',
     'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=', `CURRENT_PROJECT_VERSION=${build}`, NO_MACRO_SANDBOX,
   ]);
+  // The export signs with the entitlements it finds in the bundles, which an unsigned archive has none of: signed ad hoc
+  // with their entitlements files first, the app keeps its App Group, Siri and CarPlay, and the widgets their App Group.
+  for (const [bundle, entitlements] of adHocSignings(join(ARCHIVE, 'Products/Applications/Playarr.app'))) {
+    execFileSync('codesign', ['--force', '--sign', '-', '--entitlements', join(IOS, entitlements), bundle]);
+  }
 
   const tmp = mkdtempSync(join(tmpdir(), 'playarr-export-'));
   try {
@@ -175,6 +180,14 @@ async function processed(appId, build) {
     if (now === 'FAILED' || now === 'INVALID') fail(`App Store Connect couldn't process build ${build} (${now}); Apple emails the reason to the account holder.`);
   }
   fail(`Build ${build} still isn't processed after 45 minutes (last state: ${state}): see App Store Connect → TestFlight.`);
+}
+
+/** The archive's bundles to sign ad hoc with their entitlements files (relative to apps/ios), the widgets before the app holding them. */
+export function adHocSignings(app) {
+  return [
+    [join(app, 'PlugIns/PlayarrWidgets.appex'), 'PlayarrWidgets/PlayarrWidgets.entitlements'],
+    [app, 'Config/Playarr.entitlements'],
+  ];
 }
 
 /** The App Group the app and its widgets share (plan 11; Config/Playarr.entitlements, PlayarrWidgets/PlayarrWidgets.entitlements). */

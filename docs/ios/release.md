@@ -25,7 +25,7 @@ One-time steps that only App Store Connect's website can do:
 `scripts/release.mjs`, shared by `beta` and `release` (`uploadBuild()`):
 
 1. **Build number.** `git rev-list --count HEAD`, or `BUILD_NUMBER` when set (for when a build from another Mac took a higher number). If App Store Connect already has this build or a newer one, there's nothing to upload, and `beta` stops there with success.
-2. **Archive, unsigned.** `xcodebuild archive` for `generic/platform=iOS` with `CODE_SIGNING_ALLOWED=NO`, into `apps/ios/build/Playarr.xcarchive`. A dev-signed archive would need a registered device; this one doesn't.
+2. **Archive, unsigned.** `xcodebuild archive` for `generic/platform=iOS` with `CODE_SIGNING_ALLOWED=NO`, into `apps/ios/build/Playarr.xcarchive`. A dev-signed archive would need a registered device; this one doesn't. Then the widgets and the app are signed ad hoc (`codesign --sign -`) with their entitlements files: the export signs with the entitlements it finds in the bundles, and an unsigned one has none, so builds went out without the App Group, Siri and CarPlay until 2026-12-09.
 3. **Sign at export.** `xcodebuild -exportArchive` with `method: app-store-connect`, automatic signing and `-allowProvisioningUpdates` plus the key's flags (`authFlags` in `asc.mjs`): Apple's cloud-managed distribution certificate signs the `.ipa`. `manageAppVersionAndBuildNumber` is off, so the commit count stays the build number.
 4. **Upload.** `xcrun altool --upload-app` with `--apiKey` and `--apiIssuer`; altool finds the key in `~/.appstoreconnect/private_keys/`. It prints a harmless `CDUploaderStateInfoResumeFilePath` error line first.
 

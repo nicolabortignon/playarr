@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutCarPlay, withoutSiri } from './release.mjs';
+import { adHocSignings, APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutCarPlay, withoutSiri } from './release.mjs';
 
 test('whatsNew lists the commit subjects, without merges', () => {
   assert.equal(
@@ -48,6 +48,13 @@ test('withoutSiri tells an app signed without the Siri capability (plan 12)', ()
   assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key>\n\t<true/></dict>'), false);
   assert.equal(withoutSiri('<dict><key>com.apple.developer.siri</key><false/></dict>'), true);
   assert.equal(withoutSiri('<dict/>'), true);
+});
+
+test('adHocSignings signs the widgets before the app that holds them, each with its own entitlements', () => {
+  assert.deepEqual(adHocSignings('/a/Playarr.app'), [
+    ['/a/Playarr.app/PlugIns/PlayarrWidgets.appex', 'PlayarrWidgets/PlayarrWidgets.entitlements'],
+    ['/a/Playarr.app', 'Config/Playarr.entitlements'],
+  ]);
 });
 
 test('withoutCarPlay tells an app signed without CarPlay audio (plan 12, phase 3)', () => {
