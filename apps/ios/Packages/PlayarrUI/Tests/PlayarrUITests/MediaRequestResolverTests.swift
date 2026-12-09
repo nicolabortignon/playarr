@@ -7,9 +7,10 @@ import Testing
 /// Plan 12's Siri table, row by row, against the demo library (whose search answers by what's typed: asking for
 /// "Massive Attack" finds the artist, both their albums and all their songs, so the order of the rules is what picks).
 @MainActor @Suite struct MediaRequestResolverTests {
-  private func resolve(_ request: MediaRequest, api: FakeAPI = .demoLibrary(), downloads: [PinnedDownload] = []) async throws -> QuickPlay.Choice {
+  private func resolve(_ request: MediaRequest, api: FakeAPI = .demoLibrary(), downloads: [PinnedDownload] = [], paused: Bool = false) async throws -> QuickPlay.Choice {
     let session = demoSession(api: api)
     session.player.play(Demo.dummyTracks)
+    if paused { session.player.setPlaying(false) }
     return try await MediaRequestResolver(session: session, downloads: { downloads }).resolve(request)
   }
 
@@ -32,6 +33,19 @@ import Testing
   @Test func nothingNamedIsFeelingLucky() async throws {
     #expect(try await resolve(MediaRequest()) == .feelingLucky)
     #expect(try await resolve(MediaRequest(name: "  ")) == .feelingLucky)
+  }
+
+  @Test func nothingNamedWhilePausedResumes() async throws {
+    #expect(try await resolve(MediaRequest(), paused: true) == .resume)
+    #expect(try await resolve(MediaRequest(shuffle: true), paused: true) == .resume)
+    // Something named, or a mood, still plays that.
+    #expect(try await resolve(MediaRequest(name: "my favorites"), paused: true) == .favorites(shuffle: false))
+    #expect(try await resolve(MediaRequest(moods: ["melancholy"]), paused: true) == .feelingLucky)
+  }
+
+  @Test func nothingNamedWithNothingQueuedIsFeelingLucky() async throws {
+    let session = demoSession(api: FakeAPI.demoLibrary())
+    #expect(try await MediaRequestResolver(session: session, downloads: { [] }).resolve(MediaRequest()) == .feelingLucky)
   }
 
   @Test func favoritesInOrderOrShuffled() async throws {

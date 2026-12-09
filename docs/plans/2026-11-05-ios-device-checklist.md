@@ -107,7 +107,7 @@ How Siri's requests are resolved is in [docs/ios/README.md §5](../ios/README.md
 - [ ] **A near name:** a name misspoken or half heard plays the server's nearest match.
 - [ ] **Moods:** "Play something chill / to focus / to wind down / with energy on Playarr" plays that mood mix. "Play Focus on Playarr" plays a song or album called that, if there is one, else the mix.
 - [ ] **Favorites:** "Play my favorites on Playarr" in order; "Shuffle my favorites on Playarr" shuffled.
-- [ ] **Nothing named:** "Play some music on Playarr" is Feeling lucky.
+- [ ] **Nothing named:** "Play some music on Playarr" is Feeling lucky; with a song paused, it resumes that song instead.
 - [ ] **More like this:** with a song playing, "Play more like this" starts radio from it.
 - [ ] **Out of reach** (airplane mode): the downloaded album by its name plays from the download, and so does the downloaded mix; something not downloaded says Playarr can't reach the server.
 - [ ] **"I like this song"** with a song playing: the heart in Now Playing fills, and the web's Favorites has it. **"I don't like this"** takes it off. With nothing playing, Siri says it can't.

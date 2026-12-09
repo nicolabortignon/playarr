@@ -36,11 +36,15 @@ public struct MediaRequestResolver {
     .flatMap { kind, words in words.map { (kind: kind, phrase: " \(SpokenName($0).words) ") } }
     .sorted { $0.phrase.count > $1.phrase.count }
 
+  /// Something's queued and not playing.
+  var isPaused: Bool { session.player.queue.currentTrack != nil && !session.player.queue.playing }
+
   public func resolve(_ request: MediaRequest) async throws(QuickPlay.Failure) -> QuickPlay.Choice {
     if request.moreLikeThis { return .radioFromCurrent }
     let shuffle = request.shuffle ?? false
     if let name = request.name, Self.namesFavorites(name) { return .favorites(shuffle: shuffle) }
-    if request.namesNothing { return .feelingLucky }
+    // "Play Playarr" with music paused picks up where it stopped (the owner's call, 2026-12-09); else something new.
+    if request.namesNothing { return isPaused ? .resume : .feelingLucky }
 
     // Mixes and playlists that can't be had count as none.
     let mixes = await loadedMixes()
