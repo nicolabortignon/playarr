@@ -33,7 +33,10 @@ make -C apps/tv upload-key
 
 **Back up the keystore and its password together**, in a password manager for instance.
 
-Then give CI the key, from a terminal signed in to GitHub with `gh`:
+**The key stays on the Mac** (decided 2026-12-26): releases are built and published from it with `make publish`
+(§2), and GitHub never holds the key.
+
+To have CI build releases instead, give it the key from a terminal signed in to GitHub with `gh`:
 
 ```sh
 make -C apps/tv ci-secrets
@@ -49,22 +52,33 @@ configuration it isn't allowed to read.
    as the iOS build number is.
 2. Write `apps/tv/store/en-US/whats-new.txt`, 500 characters at most. It becomes the GitHub release's notes, Play's
    release notes, and the note above Settings → About's "Install version …" on the TV.
-3. Commit and push, then tag the commit:
+3. Commit and push to `main`, then publish from the Mac:
    ```sh
-   git tag tv-v1.1.0 && git push origin tv-v1.1.0
+   make -C apps/tv publish
    ```
 
-`.github/workflows/tv.yml` then:
+`make publish` (`scripts/publish.sh`, needing only git, curl and node):
 
-1. runs the tests;
-2. checks that the tag is `tv-v` + `versionName`;
-3. builds the signed sideload APK and Play bundle (`make release`, with the key from secrets);
-4. creates the GitHub release "Playarr for TV 1.1.0" with `playarr-tv-1.1.0.apk`. It isn't marked latest, so the
-   server's updater, which reads the latest release, never sees it;
-5. sends the bundle to Play's internal testing track (`play-upload.mjs`), once `PLAY_SERVICE_ACCOUNT_JSON` exists.
+1. checks that `HEAD` is on `origin/main`, that `tv-v` + `versionName` isn't another commit's tag, and that it has no
+   GitHub release yet;
+2. builds the signed sideload APK and Play bundle from `HEAD` in a clean worktree (`make release-head`), so work not yet
+   committed never ships. A build of the same commit already in `build/release/` is used as it is;
+3. tags the commit `tv-v1.1.0` and pushes the tag;
+4. creates the GitHub release "Playarr for TV 1.1.0" with `whats-new.txt` as its notes, and uploads
+   `playarr-tv-1.1.0.apk`, checking GitHub's SHA-256 against the file. The release isn't marked latest, so the
+   server's updater, which reads the latest release, never sees it.
 
-**From the Mac:** `make -C apps/tv release` builds the same two files into `apps/tv/build/release/`, signed with the
-key named in `.env`. `make -C apps/tv play-upload` (with `TRACK=internal` by default) sends the bundle to Play.
+It authenticates with the token git pushes with (`git credential fill`), which needs Contents read and write on the
+repository. Run again after a failure, it carries on from where it stopped.
+
+The tag also starts `.github/workflows/tv.yml`, which runs the tests and checks the tag against `versionName`. Its
+build, release and Play steps only run when the key is in GitHub's secrets (`ci-secrets`, §1); then the tag alone
+makes the release, without `make publish`, and also sends the bundle to Play's internal testing track once
+`PLAY_SERVICE_ACCOUNT_JSON` exists.
+
+**Other pieces:** `make -C apps/tv release` builds the two files from the working tree into `apps/tv/build/release/`,
+signed with the key named in `.env`. `make -C apps/tv play-upload` (with `TRACK=internal` by default) sends the bundle
+to Play.
 
 ## 3. The owner's TV: sideloaded, updating itself
 

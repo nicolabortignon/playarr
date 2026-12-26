@@ -19,6 +19,9 @@
 #   make join-test   the DJ-transition join spike on the TV or emulator, checked sample by sample
 #   make fake-tv     a stand-in for the TV's JointSpace (the Ambilight) that the emulator reaches
 #   make release     the signed sideload APK and Play bundle in build/release/ (docs/tv/release.md)
+#   make release-head  the same, built from HEAD in a clean worktree, so uncommitted changes stay out of it
+#   make publish     a release from this Mac: release-head, the tv-v<version> tag, and the APK on a GitHub release
+#                    (scripts/publish.sh; the key stays on the Mac)
 #   make upload-key  make the upload key that signs releases (once, kept outside the repo; named in the repo's .env)
 #   make ci-secrets  give GitHub the upload key (and the Play service account) for the tv-v* tag's release job
 #   make play-check  is the Play service account accepted? (play-upload sends build/release's bundle to TRACK)
@@ -74,7 +77,7 @@ APP_ID := me.tracklistme.playarr.tv
 APK := app/build/outputs/apk/sideload/debug/app-sideload-debug.apk
 SCREENS_ROOT := ../../screenshots/tv
 
-.PHONY: join-test fake-tv release version upload-key ci-secrets play-check play-upload fake-releases store-images store-screens test-scripts bootstrap jdk sdk ffmpeg build test contracts models models-check gradle install connect logs meminfo device-info screens emulator demo clean
+.PHONY: join-test fake-tv release release-head publish version upload-key ci-secrets play-check play-upload fake-releases store-images store-screens test-scripts bootstrap jdk sdk ffmpeg build test contracts models models-check gradle install connect logs meminfo device-info screens emulator demo clean
 
 bootstrap: jdk sdk
 
@@ -186,6 +189,21 @@ release:
 	cp app/build/outputs/apk/sideload/release/app-sideload-release.apk build/release/playarr-tv-$(VERSION).apk
 	cp app/build/outputs/bundle/playRelease/app-play-release.aab build/release/playarr-tv-$(VERSION).aab
 	@echo "build/release/playarr-tv-$(VERSION).apk and .aab"
+
+# The release built from HEAD in a temporary worktree (the tools linked in, the key from this make's environment), so
+# work not yet committed never ships; build/release/playarr-tv-<version>.commit says which commit it is.
+release-head:
+	@set -e; dir=$$(mktemp -d); \
+	trap 'rm -f "$$dir/apps/tv/.tools"; git worktree remove --force "$$dir" >/dev/null 2>&1 || true' EXIT; \
+	git worktree add -q --detach "$$dir" HEAD; ln -s "$(TOOLS)" "$$dir/apps/tv/.tools"; \
+	$(MAKE) -C "$$dir/apps/tv" release; \
+	v=$$($(MAKE) -s -C "$$dir/apps/tv" version); mkdir -p build/release; \
+	cp "$$dir/apps/tv/build/release/playarr-tv-$$v.apk" "$$dir/apps/tv/build/release/playarr-tv-$$v.aab" build/release/; \
+	git -C "$$dir" rev-parse HEAD > build/release/playarr-tv-$$v.commit; \
+	echo "build/release/playarr-tv-$$v.apk and .aab, from $$(git -C "$$dir" log --oneline -1 | cut -c1-72)"
+
+publish:
+	scripts/publish.sh
 
 version:
 	@echo $(VERSION)

@@ -2,7 +2,9 @@
 # push and pull request that changes apps/tv, the shared types or this file. A `tv-v*` tag (tv-v1.2.0, matching
 # versionName in apps/tv/app/build.gradle.kts) also builds the release: the sideload APK, signed with the upload key,
 # goes on a GitHub release that the app on the TV offers in Settings → About; the Play bundle goes to Google Play's
-# internal testing track once the Play secrets exist. Pull requests never see the secrets: only the tag's steps use them.
+# internal testing track once the Play secrets exist. Without the upload key in secrets, releases are made on the owner's
+# Mac instead (make -C apps/tv publish) and the tag's build steps stand aside. Pull requests never see the secrets: only
+# the tag's steps use them.
 name: TV
 
 on:
@@ -62,6 +64,10 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # the GitHub release
+    env:
+      # Without the key in secrets the release is made on the owner's Mac (make -C apps/tv publish, which pushes this
+      # tag and makes the GitHub release itself), so the steps after the version check stand aside.
+      HAS_KEY: ${{ secrets.PLAYARR_TV_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +93,12 @@ jobs:
           [ "${GITHUB_REF_NAME}" = "tv-v${version}" ] || { echo "Tag ${GITHUB_REF_NAME} but versionName is ${version}"; exit 1; }
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
+      - name: No upload key here
+        if: env.HAS_KEY != 'true'
+        run: echo "No PLAYARR_TV_KEYSTORE_BASE64 secret, so this Mac-made release (make publish) isn't rebuilt here."
+
       - name: Build
+        if: env.HAS_KEY == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.PLAYARR_TV_KEYSTORE_BASE64 }}
           PLAYARR_TV_KEYSTORE_PASSWORD: ${{ secrets.PLAYARR_TV_KEYSTORE_PASSWORD }}
@@ -100,6 +111,7 @@ jobs:
           rm "$PLAYARR_TV_KEYSTORE"
 
       - name: GitHub release
+        if: env.HAS_KEY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,5 +121,5 @@ jobs:
       - name: Google Play (internal testing)
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
+        if: env.HAS_KEY == 'true' && env.PLAY_SERVICE_ACCOUNT_JSON != ''
         run: node apps/tv/scripts/play-upload.mjs "apps/tv/build/release/playarr-tv-${VERSION}.aab" --track internal

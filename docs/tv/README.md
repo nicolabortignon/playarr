@@ -24,6 +24,7 @@ Gradle comes through the checked-in wrapper (9.9.1, its distribution pinned by S
 | `pnpm tv:device-info` | the TV's Android version, RAM, heap limit and low-RAM flag |
 | `pnpm tv:screens` | a screenshot of the TV, in `screenshots/tv/` |
 | `make -C apps/tv release` | the signed APK and Play bundle in `apps/tv/build/release/` ([release.md](release.md)) |
+| `make -C apps/tv publish` | a release: built from `HEAD`, tagged and put on GitHub for TVs to update from |
 
 **A new Mac** needs only `pnpm tv:bootstrap` to build and test: about 1 GB in `apps/tv/.tools/`, 2 GB of Gradle
 caches, and a few minutes for Gradle's first build. Releases also need the upload key (`make -C apps/tv upload-key` on
@@ -199,8 +200,9 @@ Settings → Ambilight → "Lights follow the music", off by default (`app/…/a
 
 How a release is made, the upload key, the self-update and Google Play are in [release.md](release.md). In short:
 
-- A `tv-v<version>` tag builds the signed sideload APK and puts it on a GitHub release, and sends the Play bundle to
-  Play's internal testing track (`.github/workflows/tv.yml`).
+- `make -C apps/tv publish` builds the signed sideload APK from `HEAD` on the Mac, which keeps the upload key, tags it
+  `tv-v<version>` and puts it on a GitHub release (`scripts/publish.sh`). With the key in GitHub's secrets the tag
+  alone does it on CI, and sends the Play bundle to Play's internal testing track (`.github/workflows/tv.yml`).
 - The sideload flavor asks GitHub once a day for a newer release. Settings → About offers it, with a dot on the
   Settings rail item, then downloads it, checks it and installs it through PackageInstaller.
 - `scripts/play-upload.mjs` talks to the Play Developer API with no dependencies; `scripts/fake-releases.mjs` stands in
