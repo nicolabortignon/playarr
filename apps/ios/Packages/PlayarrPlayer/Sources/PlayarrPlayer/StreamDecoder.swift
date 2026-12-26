@@ -22,6 +22,8 @@ final class StreamDecoder {
   private var packetTable: AudioFilePacketTableInfo?
   private var packets: [(data: Data, description: AudioStreamPacketDescription)] = []
   private var converter: AVAudioConverter?
+  private var m4aStart: Data?
+  private var fragments: AACFragments?
   private var inputEnded = false
   /// The header says plain PCM (WAV, AIFF): not streamed here.
   private var plainPCM = false
@@ -43,6 +45,7 @@ final class StreamDecoder {
   }
 
   init(fileType: AudioFileTypeID) throws {
+    if #unavailable(iOS 27, macOS 27), fileType == kAudioFileM4AType { m4aStart = Data() }
     let context = Unmanaged.passUnretained(self).toOpaque()
     let status = AudioFileStreamOpen(context, { context, stream, property, _ in
       Unmanaged<StreamDecoder>.fromOpaque(context).takeUnretainedValue().property(property, of: stream)
@@ -61,8 +64,27 @@ final class StreamDecoder {
 
   func feed(_ data: Data) throws {
     guard let stream, !data.isEmpty else { return }
+    if let fragments { return try feed(fragments, data) }
     let status = data.withUnsafeBytes { raw in
       AudioFileStreamParseBytes(stream, UInt32(raw.count), raw.baseAddress, [])
+    }
+    // On 26 the parser can fail as soon as one whole packet arrives, or later if that packet was split.
+    // Take over when the cookie and gapless table are ready, before handing any packets to the converter.
+    if let prefix = m4aStart {
+      if converter != nil, limit != nil, packets.isEmpty,
+        status == noErr || status == kAudioFileStreamError_UnspecifiedError,
+        format?.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC, format?.sampleRate == 44_100, format?.channelCount == 2
+      {
+        let first = prefix + data
+        if let start = AACFragments.mediaStart(in: first) {
+          let reader = AACFragments()
+          fragments = reader
+          m4aStart = nil
+          return try feed(reader, first.dropFirst(start))
+        }
+      }
+      // The server's initialization and first fragment header fit in 2 KiB. Stop probing other M4A files.
+      if converter == nil && prefix.count + data.count <= 4096 { m4aStart?.append(data) } else { m4aStart = nil }
     }
     guard status == noErr else {
       throw converter == nil ? Failure.unsupported(status) : Failure.damaged(status)
@@ -70,10 +92,20 @@ final class StreamDecoder {
     if plainPCM { throw Failure.unsupported(kAudioFileUnsupportedDataFormatError) }
   }
 
+  private func feed(_ reader: AACFragments, _ data: Data) throws {
+    try reader.feed(data) { packet in
+      packets.append((packet, AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(packet.count))))
+    }
+  }
+
   /// No more bytes: hand over the last packet, which the parser holds until it knows where it ends.
   func endOfInput() throws {
     guard let stream, !inputEnded else { return }
-    _ = AudioFileStreamParseBytes(stream, 0, nil, [])
+    if let fragments {
+      try fragments.finish()
+    } else {
+      _ = AudioFileStreamParseBytes(stream, 0, nil, [])
+    }
     inputEnded = true
     if converter == nil { throw Failure.unsupported(kAudioFileStreamError_DataUnavailable) }
   }

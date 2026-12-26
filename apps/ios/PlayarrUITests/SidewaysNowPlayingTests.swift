@@ -70,8 +70,13 @@ final class SidewaysNowPlayingTests: XCTestCase {
     XCTAssertTrue(app.buttons["Mezzanine, Massive Attack · 1998 · 3 of 5"].firstMatch.waitForExistence(timeout: 10))
     XCUIDevice.shared.orientation = .landscapeLeft
     keepScreenshot("tour-home")
-    app.buttons["Mezzanine, Massive Attack · 1998 · 3 of 5"].firstMatch.tap()
+    // Pick the album in portrait where the shelf is visible, as for the playlist below.
+    XCUIDevice.shared.orientation = .portrait
+    let album = app.buttons["Mezzanine, Massive Attack · 1998 · 3 of 5"].firstMatch
+    XCTAssertTrue(album.waitForExistence(timeout: 10))
+    album.tap()
     XCTAssertTrue(app.buttons["Play Mezzanine"].waitForExistence(timeout: 5))
+    XCUIDevice.shared.orientation = .landscapeLeft
     keepScreenshot("tour-album")
     app.buttons["Play Mezzanine"].tap()
     app.buttons["Massive Attack"].firstMatch.tap()

@@ -39,7 +39,8 @@ final class PerformanceTests: XCTestCase {
     }
     let second = app.buttons["Song 2, Massive Attack, 4:00"]
     XCTAssertTrue(second.waitForExistence(timeout: 10))
-    let list = app.collectionViews.firstMatch
+    let list = app.element("queue.songs")
+    XCTAssertTrue(list.waitForExistence(timeout: 5))
     // No stopwatch here: XCTest spends almost 3 s per swipe checking for interruptions, whatever the app does.
     // Hitches are what the scrolling metric below measures.
     for _ in 0..<15 { list.swipeUp(velocity: .fast) }

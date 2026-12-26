@@ -101,17 +101,20 @@ struct LyricsCredit: View {
   var body: some View {
     Group {
       if source == .lrclib, let site = URL(string: "https://lrclib.net") {
-        HStack(spacing: 4) {
+        AdaptiveStack(spacing: 4) {
           Text("LYRICS FROM")
-          Link("LRCLIB", destination: site).frame(minHeight: 44).contentShape(Rectangle())
+          Link(destination: site) {
+            Text("LRCLIB").underline().foregroundStyle(.paper)
+              .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
         }
       } else {
         Text("LYRICS FROM THE FILE")
       }
     }
-    .font(.mono(.caption2))
-    .tracking(2)
-    .foregroundStyle(.secondary)
+    .typeRole(.kicker)
+    .foregroundStyle(.paperDim)
   }
 }
 

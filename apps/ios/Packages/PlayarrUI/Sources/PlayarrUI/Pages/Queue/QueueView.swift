@@ -50,6 +50,7 @@ struct QueueView: View {
             }
           }
         }
+        .accessibilityIdentifier("queue.songs")
         .sensoryFeedback(Haptic.reorder, trigger: reordered)
         #if os(iOS)
           .environment(\.editMode, $editMode)

@@ -39,12 +39,16 @@ struct NowPlayingTracklist: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             }
           }
-          Text(tracklist.end.uppercased())
-            .font(.mono(.caption2)).tracking(2).foregroundStyle(.paperDim)
-            .frame(minHeight: 44)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .opacity(staged ? 0.25 : 1)
+          HStack {
+            Text(tracklist.end.uppercased())
+              .font(.mono(.subheadline).weight(.medium)).tracking(1).foregroundStyle(.paper)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+          }
+          .accessibilityElement(children: .contain)
+          .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)

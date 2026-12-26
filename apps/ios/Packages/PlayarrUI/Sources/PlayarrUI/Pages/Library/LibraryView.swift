@@ -75,8 +75,11 @@ struct LibraryView: View {
           // As the web's Library ends: where the songs kept as you listen are managed.
           HStack(spacing: 4) {
             Text("Songs kept on this device:")
-            NavigationLink(value: Route.settingsPanel(.playback)) { Text("Settings → Playback").foregroundStyle(.tint) }
-              .buttonStyle(.plain)
+            NavigationLink(value: Route.settingsPanel(.playback)) {
+              Text("Settings → Playback").foregroundStyle(.tint)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
           }
           .font(.sans(.footnote))
           .foregroundStyle(.paperDim)

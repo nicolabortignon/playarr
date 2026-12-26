@@ -129,7 +129,7 @@ struct Sidebar: View {
   /// A row outside the list (Settings at the foot, the folded bar), drawn as the list draws a selected or plain row.
   private func row(_ item: SidebarItem, selected: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      place(item.title, systemImage: item.systemImage, selected: selected)
+      place(item.title, systemImage: item.systemImage, selected: selected, inList: false)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.horizontal, 12)
         .background(selected ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: Radius.panel))
@@ -141,13 +141,26 @@ struct Sidebar: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  /// A place's glyph and name, the page you're on lit as the web's sidebar lights it: its name stays in the text color
-  /// over the highlight, where the accent read at 3.6:1, and its glyph takes the accent.
-  private func place(_ title: String, systemImage: String, selected: Bool) -> some View {
-    Label {
-      Text(title).foregroundStyle(.paper)
+  /// iPadOS 27 fills a selected list row with the app tint. Earlier sidebars use a dark highlight.
+  private static var tintedSelection: Bool {
+    #if os(iOS)
+      if #available(iOS 27, *) { return true }
+    #endif
+    return false
+  }
+
+  /// Settings at the foot and the folded bar use a dark highlight on every system.
+  static func colors(selected: Bool, tinted: Bool, accent: Color) -> (title: Color, icon: Color) {
+    guard selected else { return (.paper, .paper) }
+    return tinted ? (.black, .black) : (.paper, accent)
+  }
+
+  private func place(_ title: String, systemImage: String, selected: Bool, inList: Bool = true) -> some View {
+    let colors = Self.colors(selected: selected, tinted: inList && Self.tintedSelection, accent: theme.accent.color)
+    return Label {
+      Text(title).foregroundStyle(colors.title)
     } icon: {
-      Image(systemName: systemImage).foregroundStyle(selected ? AnyShapeStyle(theme.accent.color) : AnyShapeStyle(.paper))
+      Image(systemName: systemImage).foregroundStyle(colors.icon)
     }
   }
 

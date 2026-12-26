@@ -7,9 +7,15 @@ import SwiftUI
 struct MiniPlayer: View {
   let session: AccountSession
   @Environment(Theme.self) private var theme
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   /// The cover's side: round, so the zoom into Now Playing starts from a circle.
   static let cover: CGFloat = 32
+
+  /// VoiceOver keeps the full song and artist even as the next song takes over the second line.
+  nonisolated static func spoken(title: String, artist: String, next: String?) -> String {
+    [title, artist, next].compactMap { $0 }.joined(separator: ", ")
+  }
 
   var body: some View {
     let player = session.player
@@ -27,10 +33,15 @@ struct MiniPlayer: View {
                   .glidingTint(theme.accent)
                   .accessibilityHidden(true)
               }
-            VStack(alignment: .leading, spacing: 0) {
-              Text(track.title).font(.sans(.subheadline)).lineLimit(1)
-              PlayerSecondLine(player: player, usual: Text(track.artistName))
-                .font(.sans(.caption)).foregroundStyle(.secondary).lineLimit(1)
+            // The tab accessory stays one control tall. At accessibility sizes give its height to the title.
+            if typeSize.isAccessibilitySize {
+              Text(track.title).font(.sans(.caption2)).lineLimit(1).minimumScaleFactor(0.75)
+            } else {
+              VStack(alignment: .leading, spacing: 0) {
+                Text(track.title).font(.sans(.subheadline)).lineLimit(1)
+                PlayerSecondLine(player: player, usual: Text(track.artistName))
+                  .font(.sans(.caption)).foregroundStyle(.paperDim).lineLimit(1)
+              }
             }
             Spacer(minLength: 0)
           }
@@ -38,10 +49,10 @@ struct MiniPlayer: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open now playing")
-        // As the song ends, what comes next, as the second line says.
-        .accessibilityValue("\(track.title), \(player.endOfSongLine ?? track.artistName)")
+        .accessibilityValue(Self.spoken(title: track.title, artist: track.artistName, next: player.endOfSongLine))
+        .accessibilityShowsLargeContentViewer { Text("\(track.title), \(track.artistName)") }
         PlayPauseButton(player: player, size: 44, filled: false)
-        Button { player.next() } label: { Image(systemName: "forward.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
+        Button { player.next() } label: { Image(systemName: "forward.fill").font(.icon(.toolbar)).frame(width: 44, height: 44).contentShape(Rectangle()) }
           .buttonStyle(.plain)
           .accessibilityLabel("Next")
       }

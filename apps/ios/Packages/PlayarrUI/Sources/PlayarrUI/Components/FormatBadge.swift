@@ -12,7 +12,8 @@ struct FormatBadge: View {
   var body: some View {
     if appearance.formatBadges, let format, let parts = Format.badgeParts(format) {
       let hiRes = Format.isHiRes(format)
-      let color = hiRes ? AnyShapeStyle(theme.accent.color) : AnyShapeStyle(.muted)
+      // The badge also sits on artwork and player material, where muted text can fall below 4.5:1.
+      let color = hiRes ? AnyShapeStyle(theme.accent.color) : AnyShapeStyle(.paperDim)
       HStack(spacing: 4) {
         if format.lossless { Circle().fill(color).frame(width: 4, height: 4) }
         // The codec in the badge's capitals; units read as written ("kbps").

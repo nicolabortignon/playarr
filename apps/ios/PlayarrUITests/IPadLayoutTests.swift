@@ -131,6 +131,9 @@ final class IPadLayoutTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     app.typeKey("s", modifierFlags: [])
     XCTAssertEqual((field.value as? String)?.lowercased(), "s")  // the field capitalizes the first letter
+    // The on-screen keyboard hides the player bar. Submit the search before inspecting its state.
+    if app.keyboards.firstMatch.exists { field.typeText("\n") }
+    XCTAssertTrue(bar.buttons["Shuffle"].waitForExistence(timeout: 5))
     XCTAssertTrue(bar.buttons["Shuffle"].isSelected)
   }
 

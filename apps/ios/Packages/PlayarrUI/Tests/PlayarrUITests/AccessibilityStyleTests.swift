@@ -3,6 +3,33 @@ import Testing
 @testable import PlayarrUI
 
 @Suite struct AccessibilityStyleTests {
+  @Test func compactMiniPlayerStillAnnouncesTheArtistAndNextSong() {
+    #expect(MiniPlayer.spoken(title: "Angel", artist: "Massive Attack", next: nil) == "Angel, Massive Attack")
+    #expect(MiniPlayer.spoken(title: "Angel", artist: "Massive Attack", next: "Next: Risingson") == "Angel, Massive Attack, Next: Risingson")
+  }
+
+  @Test func makesRoomForDurationWhenRowsStack() {
+    #expect(SongLength.showsTempo(width: .regular, typeSize: .xxxLarge))
+    #expect(!SongLength.showsTempo(width: .regular, typeSize: .accessibility1))
+    #expect(!SongLength.showsTempo(width: .regular, typeSize: .accessibility5))
+    #expect(!SongLength.showsTempo(width: .compact, typeSize: .medium))
+  }
+
+  @MainActor @Test func sidebarInkMatchesTheSelectionBackground() {
+    for accent in AppearanceSettings.Fixed.allCases {
+      let selected = Sidebar.colors(selected: true, tinted: true, accent: accent.rgb.color)
+      for ink in [selected.title, selected.icon] {
+        let color = ink.resolve(in: EnvironmentValues())
+        let rgb = RGB(r: Double(color.red), g: Double(color.green), b: Double(color.blue))
+        #expect(accent.rgb.contrast(with: rgb) >= 4.5)
+      }
+      let dark = Sidebar.colors(selected: true, tinted: false, accent: accent.rgb.color)
+      #expect(dark.title == .paper && dark.icon == accent.rgb.color)
+    }
+    let plain = Sidebar.colors(selected: false, tinted: true, accent: Theme.defaultAccent.color)
+    #expect(plain.title == .paper && plain.icon == .paper)
+  }
+
   @Test func stacksRowsAtTheAccessibilitySizes() {
     #expect(!AdaptiveStack<EmptyView>.stacks(at: .xxxLarge))
     #expect(AdaptiveStack<EmptyView>.stacks(at: .accessibility1))
