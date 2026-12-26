@@ -37,8 +37,8 @@ struct AccountFormView: View {
         .pickerStyle(.inline)
         .labelsHidden()
       }
-      Section("Requests") {
-        Picker("Requests", selection: Binding(get: { form.chosenAccess }, set: { form.requestAccess = $0 })) {
+      Section("Wishlist") {
+        Picker("Wishlist", selection: Binding(get: { form.chosenAccess }, set: { form.requestAccess = $0 })) {
           ForEach(form.requestChoices, id: \.access) { choice in
             Text(choice.label).tag(choice.access)
           }

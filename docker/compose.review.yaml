@@ -1,0 +1,43 @@
+# A separate Compose project. Port 4010 is for a reverse proxy on the NAS or a local SSH tunnel.
+name: playarr-review
+services:
+  review:
+    image: playarr-review:local
+    build:
+      context: ./src
+      dockerfile: docker/Dockerfile
+    user: "${REVIEW_UID:?Set REVIEW_UID}:${REVIEW_GID:?Set REVIEW_GID}"
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
+    environment:
+      SERVER_NAME: Playarr Review
+      BONJOUR: 'off'
+      MEDIA_SOURCE: local
+      LOCAL_FOLDERS_ONLY: 'on'
+      FOLDER_ROOTS: /host/creative-commons
+      PUBLIC_URL: ${REVIEW_SERVER_URL:-}
+      TRUST_PROXY: ${REVIEW_TRUST_PROXY:-false}
+      TZ: Europe/London
+    ports:
+      - "127.0.0.1:4010:4000"
+    volumes:
+      - type: bind
+        source: /volume2/data/media/playarr-example
+        target: /host/creative-commons
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./config:/config
+      - ./cache:/cache
+    # Refuse to start an unclaimed service if the isolated data mount disappears.
+    command: ["sh", "-ec", "test -s /config/playarr.db && test -s /config/instance-id && test -s /host/creative-commons/collection.json && exec node --disable-warning=ExperimentalWarning server/dist/index.js"]
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"

@@ -77,7 +77,7 @@ beforeEach(() => {
   vi.spyOn(api, 'album').mockResolvedValue(detail(mezzanine));
   vi.spyOn(api, 'artist').mockResolvedValue(artist);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
-  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, lidarr: { ok: true } } as unknown as HealthStatus);
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, manager: { ok: true } } as unknown as HealthStatus);
 });
 afterEach(() => {
   cleanup();

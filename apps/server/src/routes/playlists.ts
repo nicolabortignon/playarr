@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CoverLayout } from '@playarr/shared';
-import { accountId, libraryOf } from '../accounts/rights.ts';
+import { accountId, libraryOf, wishlistOnly } from '../accounts/rights.ts';
 import type { CoverArt, PlaylistCovers } from '../cover/index.ts';
 import type { Recommendations } from '../discover/recommendations.ts';
 import type { Library } from '../library/library.ts';
@@ -123,7 +123,7 @@ export function playlistRoutes(
     const ctrl = new AbortController();
     reply.raw.once('close', () => !reply.raw.writableFinished && ctrl.abort());
     try {
-      return await handle(reply, () => recommendations.forPlaylist(viewer(req), id(req.params.id), Number(req.query.variant) || 0, ctrl.signal));
+      return await handle(reply, () => recommendations.forPlaylist(viewer(req), id(req.params.id), Number(req.query.variant) || 0, ctrl.signal, wishlistOnly(req)));
     } catch (err) {
       return reply.code(502).send({ error: (err as Error).message });
     }

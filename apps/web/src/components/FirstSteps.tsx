@@ -19,7 +19,7 @@ export function FirstSteps({ step, ready = true }: { step: 'music' | 'household'
       <h2 className="type-section-title text-paper">{music ? 'Add your music' : 'Invite your household'}</h2>
       <p className="mt-2 type-body text-paper-dim">
         {music
-          ? 'Point Playarr at Lidarr or a folder of music, here or on another computer; the library fills in as it reads them. More places can come later.'
+          ? 'Connect your library manager or add a music folder on this computer or another one. Playarr builds your library as it reads the files.'
           : 'Add an account for each person. Each gets a setup link to choose a password with, here or in the Playarr app.'}
       </p>
       <div className="mt-4">

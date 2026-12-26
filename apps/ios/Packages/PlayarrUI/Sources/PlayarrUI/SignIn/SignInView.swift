@@ -30,6 +30,7 @@ struct SignInView: View {
                     Button("I have a setup code", action: onSetupCode)
                 }
             }
+            HelpAndPrivacySection()
         }
         .navigationTitle("Sign in to \(model.connected?.info.name ?? "Playarr")")
     }

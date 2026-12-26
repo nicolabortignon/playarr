@@ -1,22 +1,23 @@
 import PlayarrAPI
 
-/// Who may see Discover and press Request. Until the server's health is known it doesn't hide anything the account
-/// may use, as the web (useHasLidarr, useRequestsEnabled); the server refuses what isn't allowed anyway.
+/// How the server handles additions to this account's wishlist.
 public struct RequestGate: Equatable, Sendable {
-  /// A Lidarr source is set up: Discover and requests exist on this server.
-  public var hasLidarr: Bool
-  /// Request buttons show: Lidarr, requests on in Settings, and this account may request (`health.requests` says
-  /// all three for the signed-in account; `canRequest` is checked too so a change shows before the next health).
+  /// A library manager is set up for automated searches.
+  public var hasManager: Bool
+  /// Save-only accounts keep a personal list even on servers without a library manager.
+  public var wishlistOnly: Bool
+  /// The server reports whether additions are enabled for this account.
   public var allowsRequests: Bool
   /// The account may request and withdraw requests (DELETE /api/requests needs only this).
   public var canRequest: Bool
-  /// Its requests wait for an admin to approve them before Lidarr hears of them (Settings → Accounts: "Asks an admin first").
+  /// An administrator must approve each new search.
   public var asksFirst: Bool
 
   public init(health: HealthStatus?, account: Account?) {
     canRequest = account?.canRequest ?? false
-    asksFirst = canRequest && account?.requestAccess == .ask
-    hasLidarr = health.map { $0.lidarr != nil } ?? true
+    wishlistOnly = health?.wishlistOnly ?? (account?.requestAccess == .wishlist)
+    asksFirst = canRequest && !wishlistOnly && account?.requestAccess == .ask
+    hasManager = !wishlistOnly && (health.map { $0.manager != nil } ?? true)
     allowsRequests = canRequest && (health?.requests ?? true)
   }
 }

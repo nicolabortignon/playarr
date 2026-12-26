@@ -18,7 +18,7 @@ import { readRequestSettings, REQUESTS_KEY, settingsRoutes } from './settings.ts
 
 const HOME = '192.168.1.20';
 const AWAY = '203.0.113.5';
-const lidarr = { kind: 'lidarr', name: 'Lidarr', settings: { url: 'http://lidarr:8686', apiKey: 'secret-key' } };
+const lidarr = { kind: 'manager', name: 'Library manager', settings: { url: 'http://manager:8686', apiKey: 'secret-key' } };
 
 function setup(matcher = fakeMatcher(), lidarrClient = fakeLidarr(), updates = new UpdateBridge(undefined), reachability = new Reachability()) {
   const store = new CatalogStore(freshDb());
@@ -165,7 +165,7 @@ describe('settings routes', () => {
     const { app, library } = setup();
     const res = await app.inject({ method: 'POST', url: '/api/settings/sources', payload: lidarr, remoteAddress: HOME });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ kind: 'lidarr', secrets: ['apiKey'], settings: { url: 'http://lidarr:8686' } });
+    expect(res.json()).toMatchObject({ kind: 'manager', secrets: ['apiKey'], settings: { url: 'http://manager:8686' } });
     expect(res.body).not.toContain('secret-key');
     expect(library.refresh).toHaveBeenCalled();
     recordFixture('settings-source', res);
@@ -183,7 +183,7 @@ describe('settings routes', () => {
     const { app } = setup();
     await app.inject({ method: 'POST', url: '/api/settings/sources', payload: lidarr, remoteAddress: HOME });
     const res = await app.inject({ method: 'GET', url: '/api/settings/sources', remoteAddress: AWAY });
-    expect(res.json()).toMatchObject({ canEdit: false, sources: [{ name: 'Lidarr' }] });
+    expect(res.json()).toMatchObject({ canEdit: false, sources: [{ name: 'Library manager' }] });
     expect(res.json().sources[0].settings).toBeUndefined();
   });
 
@@ -303,7 +303,7 @@ describe('settings routes', () => {
 
     it('starts with requests on and searching right away, with Lidarr’s choices', async () => {
       const res = await setup().app.inject({ method: 'GET', url, remoteAddress: HOME });
-      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, lidarr: true, options });
+      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, manager: true, options });
       recordFixture('request-settings', res);
     });
 
@@ -348,15 +348,15 @@ describe('settings routes', () => {
 
     it('says why Lidarr’s choices are missing', async () => {
       const lidarr = fakeLidarr();
-      lidarr.qualityProfiles.mockRejectedValue(new Error('Cannot reach Lidarr'));
+      lidarr.qualityProfiles.mockRejectedValue(new Error('Cannot reach the library manager'));
       const res = await setup(fakeMatcher(), lidarr).app.inject({ method: 'GET', url, remoteAddress: HOME });
-      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, lidarr: true, error: 'Cannot reach Lidarr' });
+      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, manager: true, error: 'Cannot reach the library manager' });
     });
 
     it('asks nothing of Lidarr when there is none', async () => {
       const lidarr = fakeLidarr(false);
       const res = await setup(fakeMatcher(), lidarr).app.inject({ method: 'GET', url, remoteAddress: HOME });
-      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, lidarr: false });
+      expect(res.json()).toEqual({ enabled: true, searchOnAdd: true, manager: false });
       expect(lidarr.rootFolders).not.toHaveBeenCalled();
     });
 

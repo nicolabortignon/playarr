@@ -26,6 +26,22 @@ describe('api.transition', () => {
 });
 
 describe('request', () => {
+  it('advertises API version 2 and keeps private writes separate from managed album searches', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get('X-Playarr-API')).toBe('2');
+      calls.push(`${init.method ?? 'GET'} ${url}`);
+      return new Response('[]');
+    });
+    const ref = { mbid: 'abc', artistName: 'Band', albumTitle: 'Record' };
+    await api.requests();
+    await api.saveWish(ref);
+    await api.removeWish('abc');
+    await api.requestAlbum(ref);
+    await api.removeRequest('abc');
+    expect(calls).toEqual(['GET /api/requests', 'POST /api/wishlist', 'DELETE /api/wishlist/abc', 'POST /api/requests', 'DELETE /api/requests/abc']);
+  });
+
   it('sends the page to sign in when the server wants a session, but not for the sign-in calls themselves', async () => {
     const go = vi.spyOn(signInRedirect, 'go').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Sign in to Playarr', setup: false }), { status: 401 })));

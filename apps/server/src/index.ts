@@ -33,6 +33,7 @@ import { LocalMediaSource } from './media/local.ts';
 import { createMediaSource } from './media/index.ts';
 import { hasRclone } from './media/rclone.ts';
 import { apiRoutes } from './routes/api.ts';
+import { apiVersion } from './routes/apiVersion.ts';
 import { metadataRoutes } from './routes/metadata.ts';
 import { artRoutes, coverReader, LocalArt, trimArtCache } from './routes/art.ts';
 import { levelRoutes } from './routes/levels.ts';
@@ -82,6 +83,7 @@ const app = Fastify({
 });
 // Every answer: nosniff and frame-ancestors, and its request id. Every 4xx and 5xx logged; the answers counted.
 securityHeaders(app);
+apiVersion(app);
 const requestLog = logRequests(app);
 proxyNames?.start((message) => app.log.warn(message));
 
@@ -89,7 +91,8 @@ proxyNames?.start((message) => app.log.warn(message));
 const lidarr = new LidarrClient();
 const db = openDatabase(resolve(config.DATA_DIR));
 const store = new CatalogStore(db);
-const sources = new SourceManager(store, lidarr, { info: (m) => app.log.info(m) }, config.folderRoots);
+const localFoldersOnly = config.LOCAL_FOLDERS_ONLY === 'on';
+const sources = new SourceManager(store, lidarr, { info: (m) => app.log.info(m) }, config.folderRoots, localFoldersOnly);
 // fpcalc on this server fingerprints local folders; SSH folders run it on their own host.
 const fingerprints = await hasFpcalc(config.FPCALC_PATH);
 // rclone reads folders on SMB shares; without it the SMB choice is off.
@@ -97,6 +100,7 @@ const shares = await hasRclone(config.RCLONE_PATH);
 if (!shares) app.log.info('SMB shares are off: rclone isn’t installed');
 // One filesystem (this server's disk, an SSH/SFTP connection, or an SMB share) per folder source.
 const folders = new FolderAccess(store, {
+  localFoldersOnly,
   ffmpeg: config.FFMPEG_PATH,
   fpcalc: config.FPCALC_PATH,
   localFingerprints: fingerprints,

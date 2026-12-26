@@ -76,6 +76,7 @@ public actor TrackSource: PCMSource {
   private let probeSession: URLSession
   private var mode: Mode?
   private var readOffset: Int64 = 0
+  private var reader: (download: Download, handle: FileHandle)?
   private var skipFrames: Int64 = 0
   private var wav = WAVDecoder()
   private var produced = false
@@ -122,6 +123,7 @@ public actor TrackSource: PCMSource {
     case .levelled(let download), .encoded(let download, _, _, temporary: true): await cache.discard(download)
     default: break
     }
+    reader = nil
     mode = nil
   }
 
@@ -181,6 +183,15 @@ public actor TrackSource: PCMSource {
     }
   }
 
+  /// Only a playing source pins an open file. Switching streams gives the new download a fresh handle.
+  private func bytes(from download: Download, maxLength: Int) async throws -> Data {
+    let current = reader?.download === download ? reader?.handle : nil
+    let (data, handle) = try await download.readChunk(at: readOffset, maxLength: maxLength, using: current)
+    guard !closed else { throw CancellationError() }
+    reader = handle.map { (download, $0) }
+    return data
+  }
+
   /// The next frames of the chosen way: empty when it wants calling again, nil at the end.
   private func next(maxFrames: Int) async throws -> PCMBlock? {
     switch mode {
@@ -191,7 +202,7 @@ public actor TrackSource: PCMSource {
       do {
         guard let block = try decoder.decode(maxFrames: maxFrames) else { return nil }
         if block.frames == 0 {
-          let data = try await download.bytes(at: readOffset, maxLength: Self.readSize)
+          let data = try await bytes(from: download, maxLength: Self.readSize)
           if data.isEmpty {
             try decoder.endOfInput()
           } else {
@@ -213,7 +224,7 @@ public actor TrackSource: PCMSource {
       do {
         guard let block = try decoder.decode(maxFrames: maxFrames) else { return nil }
         if block.frames > 0 { return block }
-        let data = try await download.bytes(at: readOffset, maxLength: Self.readSize)
+        let data = try await bytes(from: download, maxLength: Self.readSize)
         if data.isEmpty {
           try decoder.endOfInput()
         } else {
@@ -233,7 +244,7 @@ public actor TrackSource: PCMSource {
 
     case .levelled(let download):
       do {
-        let data = try await download.bytes(at: readOffset, maxLength: min(Self.readSize, maxFrames * 4))
+        let data = try await bytes(from: download, maxLength: min(Self.readSize, maxFrames * 4))
         if data.isEmpty { return nil }
         readOffset += Int64(data.count)
         return wav.decode(data)

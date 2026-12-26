@@ -7,8 +7,8 @@ import { api } from '../lib/api';
 import { useToasts } from '../lib/toast';
 import { RequestsPage } from './Requests';
 
-const NO_LIDARR: HealthStatus = { ok: true, media: { source: 'local', ok: true }, requests: false };
-const WITH_LIDARR: HealthStatus = { ...NO_LIDARR, lidarr: { ok: true, version: '2.0' }, requests: true };
+const NO_MANAGER: HealthStatus = { ok: true, media: { source: 'local', ok: true }, requests: false };
+const WITH_MANAGER: HealthStatus = { ...NO_MANAGER, manager: { ok: true, version: '2.0' }, requests: true };
 const ALEX: Account = { id: 1, username: 'alex', name: 'Alex', role: 'admin', canRequest: true, sources: null, hasPassword: true };
 const SAM: Account = { id: 2, username: 'sam', name: 'Sam', role: 'member', canRequest: true, sources: null, hasPassword: true };
 const OK_COMPUTER: AlbumRequest = {
@@ -38,53 +38,75 @@ function view({ health, me, requests = [] }: { health: HealthStatus; me: Account
   );
 }
 
-describe('Requests', () => {
-  it('tells an admin on a server without Lidarr that requests need a Lidarr source, and where to add one', async () => {
-    view({ health: NO_LIDARR, me: ALEX });
-    expect(await screen.findByText('Requests need a Lidarr source.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Add Lidarr' }).getAttribute('href')).toBe('/settings/sources');
+describe('Wishlist', () => {
+  it('shows an admin where to connect a library manager for searches', async () => {
+    view({ health: NO_MANAGER, me: ALEX });
+    expect(await screen.findByText('Connect a library manager for wishlist searches.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Connect a library manager' }).getAttribute('href')).toBe('/settings/sources');
     // Nothing promises a Request button that isn't there.
-    expect(screen.queryByText(/asked Lidarr to find/)).toBeNull();
-    expect(screen.queryByText(/press Request/)).toBeNull();
+    expect(screen.queryByText(/Adding an album sends/)).toBeNull();
+    expect(screen.queryByText(/choose Add to wishlist/)).toBeNull();
   });
 
   it('tells anyone else that requests aren’t set up on this server, with nothing to press', async () => {
-    view({ health: NO_LIDARR, me: SAM });
-    expect(await screen.findByText('Requests aren’t set up on this server.')).toBeTruthy();
+    view({ health: NO_MANAGER, me: SAM });
+    expect(await screen.findByText('Wishlist searches aren’t set up.')).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.queryByText('Requests need a Lidarr source.')).toBeNull();
+    expect(screen.queryByText('Connect a library manager for wishlist searches.')).toBeNull();
   });
 
   it('holds the page’s shape while it learns who’s asking, rather than showing nothing', async () => {
     let signedIn!: (account: Account) => void;
-    view({ health: NO_LIDARR, me: new Promise<Account>((resolve) => (signedIn = resolve)) });
+    view({ health: NO_MANAGER, me: new Promise<Account>((resolve) => (signedIn = resolve)) });
     // The list and the server's health have answered; the account hasn't.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(screen.getByLabelText('Loading requests')).toBeTruthy();
+    expect(screen.getByLabelText('Loading wishlist')).toBeTruthy();
     act(() => signedIn(SAM));
-    expect(await screen.findByText('Requests aren’t set up on this server.')).toBeTruthy();
-    expect(screen.queryByLabelText('Loading requests')).toBeNull();
+    expect(await screen.findByText('Wishlist searches aren’t set up.')).toBeTruthy();
+    expect(screen.queryByLabelText('Loading wishlist')).toBeNull();
   });
 
   it('says how to ask for an album where requests work', async () => {
-    view({ health: WITH_LIDARR, me: SAM });
-    expect(await screen.findByText('Ask for an album you don’t have.')).toBeTruthy();
+    view({ health: WITH_MANAGER, me: SAM });
+    expect(await screen.findByText('Your wishlist is empty.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Search' }).getAttribute('href')).toBe('/search');
-    expect(screen.getByText(/Albums you asked Lidarr to find/)).toBeTruthy();
+    expect(screen.getByText(/Adding an album sends it to the library manager/)).toBeTruthy();
+  });
+
+  it('lets a save-only member start a wishlist without a library manager', async () => {
+    view({ health: { ...NO_MANAGER, requests: true, wishlistOnly: true }, me: { ...SAM, requestAccess: 'wishlist' } });
+    expect(await screen.findByText('Your wishlist is empty.')).toBeTruthy();
+    expect(screen.getByText(/without starting a search or asking for approval/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Search' }).getAttribute('href')).toBe('/search');
+    expect(screen.queryByText(/library manager/)).toBeNull();
+  });
+
+  it('allows removal of private saves without offering a retry or approval, even for an admin', async () => {
+    const saved: AlbumRequest = { ...OK_COMPUTER, wishlistOnly: true, availability: { state: 'waiting' } };
+    const remove = vi.spyOn(api, 'removeWish').mockResolvedValue();
+    const managed = vi.spyOn(api, 'removeRequest');
+    view({ health: { ...WITH_MANAGER, wishlistOnly: true }, me: { ...ALEX, requestAccess: 'wishlist' }, requests: [saved] });
+    const action = await screen.findByRole('button', { name: 'Remove OK Computer from the wishlist' });
+    expect(screen.getByText(/^Saved /)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Try again|Approve|Decline|Add to wishlist/ })).toBeNull();
+    fireEvent.click(action);
+    act(() => useToasts.getState().dismiss(useToasts.getState().toasts[0]!.id));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(saved.mbid));
+    expect(managed).not.toHaveBeenCalled();
   });
 
   it('takes a request off the list at once; Undo brings it back, and the server forgets it only once the Undo has gone', async () => {
     const forget = vi.spyOn(api, 'removeRequest').mockResolvedValue();
-    view({ health: WITH_LIDARR, me: ALEX, requests: [OK_COMPUTER] });
-    const remove = () => fireEvent.click(screen.getByRole('button', { name: 'Remove OK Computer from this list' }));
-    await screen.findByRole('button', { name: 'Remove OK Computer from this list' });
+    view({ health: WITH_MANAGER, me: ALEX, requests: [OK_COMPUTER] });
+    const remove = () => fireEvent.click(screen.getByRole('button', { name: 'Remove OK Computer from the wishlist' }));
+    await screen.findByRole('button', { name: 'Remove OK Computer from the wishlist' });
 
     remove();
-    expect(screen.queryByRole('button', { name: 'Remove OK Computer from this list' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove OK Computer from the wishlist' })).toBeNull();
     const [toast] = useToasts.getState().toasts;
-    expect(toast!.message).toBe('Removed “OK Computer” from Requests');
+    expect(toast!.message).toBe('Removed “OK Computer” from the wishlist');
     act(() => useToasts.getState().act(toast!.id));
-    expect(await screen.findByRole('button', { name: 'Remove OK Computer from this list' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Remove OK Computer from the wishlist' })).toBeTruthy();
     expect(forget).not.toHaveBeenCalled();
 
     // Again, and this time the Undo goes by.
@@ -106,17 +128,17 @@ describe('Requests that belong to whoever asked', () => {
 
   it('puts Approve and Decline before an admin for what a member asked, saying who asked', async () => {
     const approve = vi.spyOn(api, 'approveRequest').mockResolvedValue({ ...HELIGOLAND, approval: undefined, availability: { state: 'searching' } });
-    view({ health: WITH_LIDARR, me: ALEX, requests: [{ ...HELIGOLAND, mine: false, askedBy: ['Sam'] }, { ...OK_COMPUTER, mine: true, askedBy: [] }] });
-    expect(await screen.findByText(/^Waiting for approval · requested by Sam /)).toBeTruthy();
+    view({ health: WITH_MANAGER, me: ALEX, requests: [{ ...HELIGOLAND, mine: false, askedBy: ['Sam'] }, { ...OK_COMPUTER, mine: true, askedBy: [] }] });
+    expect(await screen.findByText(/^Waiting for approval · added by Sam /)).toBeTruthy();
     // The admin's own, asked by nobody else, names nobody.
-    expect(screen.getByText(/^Ready to play · requested \d/)).toBeTruthy();
-    expect(screen.getByText(/those waiting for your approval first/)).toBeTruthy();
+    expect(screen.getByText(/^Ready to play · added \d/)).toBeTruthy();
+    expect(screen.getByText(/Review albums waiting for your approval first/)).toBeTruthy();
     // Answered, not made to vanish from Sam's list.
-    expect(screen.queryByRole('button', { name: 'Remove Heligoland from this list' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Heligoland from the wishlist' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Decline Heligoland' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Approve Heligoland' }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(HELIGOLAND.mbid));
-    await waitFor(() => expect(useToasts.getState().toasts[0]?.message).toBe('Approved “Heligoland”. Lidarr is searching for it'));
+    await waitFor(() => expect(useToasts.getState().toasts[0]?.message).toBe('Approved “Heligoland”. The library manager is searching for it'));
   });
 
   it('shows a member their request waiting as pending, and one an admin declined, to take off the list', async () => {
@@ -130,18 +152,18 @@ describe('Requests that belong to whoever asked', () => {
       mine: true,
       unseen: true,
     };
-    view({ health: WITH_LIDARR, me: { ...SAM, requestAccess: 'ask' }, requests: [{ ...HELIGOLAND, mine: true, unseen: false }, declined] });
+    view({ health: WITH_MANAGER, me: { ...SAM, requestAccess: 'ask' }, requests: [{ ...HELIGOLAND, mine: true, unseen: false }, declined] });
     expect(await screen.findByText('Pending')).toBeTruthy();
-    expect(screen.getByText(/An admin approves each one first/)).toBeTruthy();
+    expect(screen.getByText(/An admin must approve each addition/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
-    expect(screen.getByText(/^Declined by Alex · requested /)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove 100th Window from this list' })).toBeTruthy();
+    expect(screen.getByText(/^Declined by Alex · added /)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove 100th Window from the wishlist' })).toBeTruthy();
   });
 
   it('marks what arrived or was declined since the last look as new, and tells the server it has been seen', async () => {
     const seen = vi.spyOn(api, 'markRequestsSeen').mockResolvedValue();
     const arrived: AlbumRequest = { ...OK_COMPUTER, mine: true, unseen: true };
-    view({ health: WITH_LIDARR, me: SAM, requests: [arrived, { ...HELIGOLAND, mine: true, unseen: false }] });
+    view({ health: WITH_MANAGER, me: SAM, requests: [arrived, { ...HELIGOLAND, mine: true, unseen: false }] });
     await waitFor(() => expect(seen).toHaveBeenCalledWith([OK_COMPUTER.mbid]));
     // Still marked while the page is open, though the server has been told.
     const row = screen.getByText('OK Computer').closest('li')!;

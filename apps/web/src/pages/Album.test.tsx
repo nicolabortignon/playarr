@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.spyOn(api, 'artist').mockResolvedValue(artist);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
   vi.spyOn(api, 'me').mockResolvedValue({ id: 1, username: 'nicola', name: 'Nicola', role: 'admin', canRequest: true, sources: null, hasPassword: true });
-  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, lidarr: { ok: true } } as unknown as HealthStatus);
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, manager: { ok: true } } as unknown as HealthStatus);
 });
 
 afterEach(() => {
@@ -87,7 +87,7 @@ describe('Album page header', () => {
     const header = within(await renderAlbum(album({ trackCount: 9, totalTrackCount: 11 })));
     expect(header.getByText('9 songs')).toBeTruthy();
     expect(header.queryByText(/missing/)).toBeNull();
-    expect(header.getByRole('button', { name: 'Request the rest' })).toBeTruthy();
+    expect(await header.findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
   });
 
   it('lists the missing songs to an admin; a member reads how many more are on request, or nothing', async () => {
@@ -104,19 +104,19 @@ describe('Album page header', () => {
     const me = vi.mocked(api.me);
     await renderAlbum(gaps);
     expect(await screen.findByText('Teardrop')).toBeTruthy();
-    expect(screen.queryByText(/on request/)).toBeNull();
+    expect(screen.queryByText(/missing from this album/)).toBeNull();
     cleanup();
 
     me.mockResolvedValue({ id: 2, username: 'sam', name: 'Sam', role: 'member', canRequest: true, sources: null, hasPassword: true });
     await renderAlbum(gaps);
-    expect(await screen.findByText('2 more songs on request')).toBeTruthy();
+    expect(await screen.findByText('2 songs missing from this album')).toBeTruthy();
     expect(screen.queryByText('Teardrop')).toBeNull();
     cleanup();
 
-    vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: false, lidarr: { ok: true } } as unknown as HealthStatus);
+    vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: false, manager: { ok: true } } as unknown as HealthStatus);
     await renderAlbum(gaps);
     await screen.findByText('Angel');
-    expect(screen.queryByText(/on request/)).toBeNull();
+    expect(screen.queryByText(/missing from this album/)).toBeNull();
     expect(screen.queryByText('Teardrop')).toBeNull();
   });
 });

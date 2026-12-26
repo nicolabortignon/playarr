@@ -91,27 +91,27 @@ import Testing
     await #expect(throws: QuickPlay.Failure.notFound("Road trip")) {
       try await QuickPlay(session: session).play(.playlist(id: 5, name: "Road trip", shuffle: false))
     }
-    api.fail(.get, "/api/artists/7/tracks", status: 500, "Lidarr is down")
-    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) {
+    api.fail(.get, "/api/artists/7/tracks", status: 500, "Manager is down")
+    await #expect(throws: QuickPlay.Failure.server("Manager is down")) {
       try await QuickPlay(session: session).play(.artist(id: 7, name: "Massive Attack"))
     }
   }
 
   @Test func aRadioThatCantStartSaysWhy() async {
     let api = FakeAPI.demoLibrary()
-    api.fail(.post, "/api/radio", status: 500, "Lidarr is down")
+    api.fail(.post, "/api/radio", status: 500, "Manager is down")
     let session = demoSession(api: api)
     let angel = Demo.mezzanineTracks[0]
-    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) { try await QuickPlay(session: session).play(.song(angel)) }
+    await #expect(throws: QuickPlay.Failure.server("Manager is down")) { try await QuickPlay(session: session).play(.song(angel)) }
     #expect(session.player.queue.currentTrack == nil)
     session.player.play(Demo.dummyTracks)
-    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) { try await QuickPlay(session: session).play(.radioFromCurrent) }
+    await #expect(throws: QuickPlay.Failure.server("Manager is down")) { try await QuickPlay(session: session).play(.radioFromCurrent) }
     #expect(session.player.queue.currentTrack?.title == "Mysterons")
     #expect(session.player.notice == nil)
 
     // The app's own Start radio still tells it as the player's notice.
     await session.actions.startRadio(angel)
-    #expect(session.player.notice?.text == "Couldn’t start a radio: Lidarr is down")
+    #expect(session.player.notice?.text == "Couldn’t start a radio: Manager is down")
   }
 
   @Test func offlineIsUnreachable() async {
@@ -170,8 +170,8 @@ import Testing
       try await quick.play(.album(id: Demo.dummy.id, title: "Dummy", artist: "Portishead", shuffle: false))
     }
     // A server that answers with an error doesn't fall back.
-    api.fail(.get, "/api/albums/\(Demo.mezzanine.id)", status: 500, "Lidarr is down")
-    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) {
+    api.fail(.get, "/api/albums/\(Demo.mezzanine.id)", status: 500, "Manager is down")
+    await #expect(throws: QuickPlay.Failure.server("Manager is down")) {
       try await quick.play(.album(id: Demo.mezzanine.id, title: "Mezzanine", artist: "Massive Attack", shuffle: false))
     }
   }

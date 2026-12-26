@@ -32,8 +32,23 @@ class ApiClientTests {
     assertEquals("POST", request.method)
     assertEquals("/api/plays", request.url.encodedPath)
     assertEquals("1", request.headers["X-Playarr"])
+    assertEquals("2", request.headers["X-Playarr-API"])
     assertEquals("Bearer tok", request.headers["Authorization"])
     assertEquals("""{"plays":[]}""", request.body?.utf8())
+  }
+
+  @Test fun privateWishlistWritesAreSeparateFromManagedSearches() {
+    val album = AlbumRef(mbid = "rg-1", artistName = "Artist", albumTitle = "Album")
+    val api = client()
+    val save = api.request(Api.Requests.saveWish(album))
+    assertEquals("POST", save.method)
+    assertEquals("/api/wishlist", save.url.encodedPath)
+    val removal = api.request(Api.Requests.removeWish("rg-1"))
+    assertEquals("DELETE", removal.method)
+    assertEquals("/api/wishlist/rg-1", removal.url.encodedPath)
+    assertEquals("/api/requests", api.request(Api.Requests.list()).url.encodedPath)
+    assertEquals("/api/requests", api.request(Api.Requests.request(album)).url.encodedPath)
+    assertEquals("/api/requests/rg-1", api.request(Api.Requests.remove("rg-1")).url.encodedPath)
   }
 
   @Test fun encodesQueriesAndSegmentsAsTheWebDoes() = runTest {

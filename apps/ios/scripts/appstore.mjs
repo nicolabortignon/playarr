@@ -211,7 +211,10 @@ export async function submitForReview({ api, appId, versionId, log = console.log
     }));
   }
   const items = list(await api.get(`/v1/reviewSubmissions/${submission.id}/items?include=appStoreVersion&limit=50`));
-  if (!items.some((i) => i.relationships?.appStoreVersion?.data?.id === versionId)) {
+  if (items.some((i) => i.relationships?.appStoreVersion?.data?.id !== versionId)) {
+    throw new Error('The draft contains other review items. Check it in App Store Connect before submitting.');
+  }
+  if (!items.length) {
     await api.post('/v1/reviewSubmissionItems', {
       data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: rel('reviewSubmissions', submission.id), appStoreVersion: rel('appStoreVersions', versionId) } },
     });

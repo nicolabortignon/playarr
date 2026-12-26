@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { LidarrClient } from '../lidarr/client.ts';
@@ -19,6 +19,86 @@ function setup() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('SourceManager', () => {
+  describe('LOCAL_FOLDERS_ONLY', () => {
+    const log = { info: () => {} };
+    const tools = { ffmpeg: 'ffmpeg', fpcalc: 'fpcalc', localFingerprints: false, localFoldersOnly: true };
+
+    function local() {
+      const t = tempDir();
+      onTestFinished(t.cleanup);
+      const root = join(t.dir, 'Music');
+      mkdirSync(join(root, 'Album'), { recursive: true });
+      const store = new CatalogStore(freshDb());
+      const client = new LidarrClient();
+      const open = () => new SourceManager(store, client, log, [root], true);
+      return { root, store, client, open };
+    }
+
+    it('refuses existing manager or remote sources before activating any of them, including disabled ones', () => {
+      const { open, store, client } = local();
+      const configured = vi.spyOn(client, 'configure');
+      for (const kind of ['folder', 'lidarr'] as const) {
+        const id = store.addSource(kind, 'Other', kind === 'folder' ? { access: 'ssh', path: '/music' } : ENV);
+        expect(open).toThrow(/LOCAL_FOLDERS_ONLY.*saved source/);
+        store.updateSource(id, { enabled: false });
+        expect(open).toThrow(/LOCAL_FOLDERS_ONLY.*saved source/);
+        store.removeSource(id);
+      }
+      expect(configured).not.toHaveBeenCalled();
+      expect(() => open().seedFromEnv(ENV)).toThrow(/LOCAL_FOLDERS_ONLY/);
+      expect(store.listSources()).toEqual([]);
+    });
+
+    it('checks local paths on add, browse, edit and restart, including typed paths through symlinks', async () => {
+      const { open, root, store } = local();
+      const manager = open();
+      const path = join(root, 'Album');
+      const folder = manager.add({ kind: 'folder', settings: { path } });
+      expect(await manager.listFolders(undefined)).toMatchObject({ folders: [{ path: root }] });
+      expect(await manager.browse({ path: root, connection: { access: 'local' } })).toMatchObject({ folders: [{ path }] });
+      expect(manager.update(folder.id, { settings: { access: 'local', path: root } }).settings).toEqual({ path: root });
+      expect(open().active()).toHaveLength(1);
+      const outside = join(root, '..');
+      const link = join(root, 'Link');
+      symlinkSync(outside, link);
+      for (const location of [outside, link]) {
+        await expect(manager.browse({ path: location })).rejects.toThrow(/outside/);
+        expect(() => manager.add({ kind: 'folder', settings: { path: location } })).toThrow(/outside/);
+        expect(() => manager.update(folder.id, { settings: { path: location } })).toThrow(/outside/);
+      }
+      store.updateSource(folder.id, { settings: { path: link } });
+      expect(open).toThrow(/LOCAL_FOLDERS_ONLY.*FOLDER_ROOTS/);
+    });
+
+    it('rejects all remote operations before creating a connection, checking credentials or saving any changes', async () => {
+      const { open, store, root } = local();
+      const manager = open();
+      const folder = manager.add({ kind: 'folder', settings: { path: root } });
+      const access = new FolderAccess(store, tools);
+      manager.useFolderAccess(access);
+      const connect = vi.spyOn(access, 'create');
+      const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network call'));
+      const denied = { status: 403, message: expect.stringContaining('LOCAL_FOLDERS_ONLY') };
+      await expect(manager.test(ENV)).rejects.toMatchObject(denied);
+      await expect(manager.verify({ kind: 'manager', settings: ENV })).rejects.toMatchObject(denied);
+      expect(() => manager.add({ settings: ENV })).toThrow(/LOCAL_FOLDERS_ONLY/);
+      expect(() => manager.update(folder.id, { kind: 'manager', settings: ENV })).toThrow(/LOCAL_FOLDERS_ONLY/);
+      for (const kind of ['ssh', 'sftp', 'smb'] as const) {
+        const connection = { access: kind, host: 'source.invalid', user: 'sam', password: 'example' };
+        const input = { kind: 'folder' as const, settings: { ...connection, path: '/music' } };
+        await expect(manager.browse({ connection })).rejects.toMatchObject(denied);
+        await expect(manager.verify(input)).rejects.toMatchObject(denied);
+        await expect(manager.verify({ settings: input.settings }, folder.id)).rejects.toMatchObject(denied);
+        expect(() => manager.add(input)).toThrow(/LOCAL_FOLDERS_ONLY/);
+        expect(() => manager.update(folder.id, { settings: input.settings })).toThrow(/LOCAL_FOLDERS_ONLY/);
+      }
+      expect(connect).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(store.listSources()).toMatchObject([{ id: folder.id, settings: { path: root } }]);
+      expect(() => access.create({ access: 'ssh', host: 'source.invalid', user: 'sam' })).toThrow(/LOCAL_FOLDERS_ONLY/);
+    });
+  });
+
   it('seeds a Lidarr source from .env, once', () => {
     const { store, manager } = setup();
     manager.seedFromEnv(ENV);
@@ -94,8 +174,8 @@ describe('SourceManager', () => {
   it('allows one Lidarr source, with a URL and a key', () => {
     const { manager } = setup();
     expect(() => manager.add({ settings: { url: ENV.url } })).toThrow(/URL and an API key/);
-    manager.add({ kind: 'lidarr', settings: ENV });
-    expect(() => manager.add({ kind: 'lidarr', settings: ENV })).toThrow(SourceError);
+    manager.add({ kind: 'manager', settings: ENV });
+    expect(() => manager.add({ kind: 'manager', settings: ENV })).toThrow(SourceError);
   });
 
   it('rejects unknown kinds', () => {
@@ -136,7 +216,7 @@ describe('SourceManager', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }));
     await expect(setup().manager.test({ url: ENV.url, apiKey: 'wrong' })).resolves.toEqual({
       ok: false,
-      error: 'Lidarr rejected the API key',
+      error: 'The library manager rejected the API key',
     });
   });
 
@@ -308,7 +388,7 @@ describe('SourceManager', () => {
       const { dir, store, manager, cleanup } = withFolders();
       try {
         const music = manager.add({ kind: 'folder', settings: { path: join(dir, 'Music') } });
-        manager.add({ kind: 'lidarr', settings: { url: 'http://lidarr:8686', apiKey: 'k' } });
+        manager.add({ kind: 'manager', settings: { url: 'http://lidarr:8686', apiKey: 'k' } });
         expect(manager.active().map((a) => a.source.kind)).toEqual(['folder', 'lidarr']);
         store.updateSource(music.id, { enabled: false });
         expect(manager.active().map((a) => a.source.kind)).toEqual(['lidarr']);

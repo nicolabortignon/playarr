@@ -99,7 +99,7 @@ final class AccessibilityAuditTests: XCTestCase {
     // Last: the search tab turns the tab bar into its search field.
     app.tabBars.buttons["Search"].tap()
     try audit(app, "Search")
-    // A search made (Return), with what's beyond the library under the results, without Lidarr; then, the field
+    // A search made (Return), with what's beyond the library under the results, without Manager; then, the field
     // emptied, the empty page offers it again.
     let field = app.searchFields.firstMatch
     field.tap()

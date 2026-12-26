@@ -21,7 +21,7 @@ import Testing
     let rows = AlbumModel.rows(Demo.mezzanine, missing: false)
     #expect(rows.allSatisfy { if case .missing = $0 { false } else { true } })
     #expect(rows.count == 3)
-    #expect(AlbumModel.moreOnRequest(Demo.mezzanine) == "2 more songs on request")
+    #expect(AlbumModel.moreOnRequest(Demo.mezzanine) == "2 songs missing")
     #expect(AlbumModel.moreOnRequest(Demo.protection) == nil)
   }
 

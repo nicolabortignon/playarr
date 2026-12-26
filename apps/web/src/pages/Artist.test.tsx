@@ -44,7 +44,8 @@ const artist = (over: Partial<ArtistDetail> = {}): ArtistDetail => ({
 });
 
 beforeEach(() => {
-  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, lidarr: { ok: true } } as unknown as HealthStatus);
+  vi.spyOn(api, 'me').mockResolvedValue({ id: 2, username: 'sam', name: 'Sam', role: 'member', canRequest: true, sources: null, hasPassword: true });
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, manager: { ok: true } } as unknown as HealthStatus);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
 });
 
@@ -64,7 +65,7 @@ function renderArtist() {
 }
 
 describe('Artist page', () => {
-  it('lists the albums not in the library, each with Request', async () => {
+  it('lists the albums not in the library, each with Add to wishlist', async () => {
     vi.spyOn(api, 'artist').mockResolvedValue(artist());
     vi.spyOn(api, 'discoverArtist').mockResolvedValue({
       mbid: 'art-1',
@@ -79,7 +80,7 @@ describe('Artist page', () => {
     renderArtist();
     const albums = (await screen.findByText('Albums not in your library')).closest('section')!;
     expect(within(albums).getByText('Blue Lines')).toBeTruthy();
-    expect(within(albums).getByRole('button', { name: /request/i })).toBeTruthy();
+    expect(await within(albums).findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
     // Owned and partly owned albums stay in the library sections, not here.
     expect(within(albums).queryByText('Mezzanine')).toBeNull();
     expect(within(albums).queryByText('Heligoland')).toBeNull();

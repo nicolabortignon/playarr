@@ -10,7 +10,7 @@ public final class AccountFormModel {
   public var name: String
   public var username: String
   public var role: AccountRole
-  /// How its requests go: straight to Lidarr, waiting for an admin's approval (members only), or not at all.
+  /// How wishlist additions work for this account.
   public var requestAccess: RequestAccess
   public var everySource: Bool
   public private(set) var picked: [Int]
@@ -43,12 +43,13 @@ public final class AccountFormModel {
 
   /// The form's choices for requests (AccountsPanel.tsx `REQUEST_ACCESS`).
   public static let requestChoices: [(access: RequestAccess, label: String)] = [
-    (.on, "Can request albums"),
-    (.ask, "Asks an admin first: each request waits for approval"),
-    (.off, "Can’t request albums"),
+    (.on, "Search automatically with the library manager"),
+    (.ask, "Wait for admin approval before searching"),
+    (.wishlist, "Save only, without searches or approval"),
+    (.off, "Wishlist off"),
   ]
 
-  /// The choices for this role: an admin's requests always go straight to Lidarr, so only a member asks first.
+  /// Only members can be required to get approval.
   public var requestChoices: [(access: RequestAccess, label: String)] {
     Self.requestChoices.filter { role == .member || $0.access != .ask }
   }

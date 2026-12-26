@@ -65,7 +65,7 @@ export class LidarrClient {
     init: { method?: string; body?: unknown; timeoutMs?: number } = {},
     again = (init.method ?? 'GET') === 'GET',
   ): Promise<Response> {
-    if (!this.configured) throw new LidarrError('No Lidarr source is set up. Add one in Settings → Sources.', 503);
+    if (!this.configured) throw new LidarrError('No library manager is set up. Add one in Settings → Sources.', 503);
     const retry = async () => {
       await new Promise((resolve) => setTimeout(resolve, this.retryMs));
       return this.request(path, init, false);
@@ -84,13 +84,13 @@ export class LidarrClient {
       });
     } catch (err) {
       if (again && (err as Error).name !== 'TimeoutError') return retry();
-      throw new LidarrError(`Cannot reach Lidarr at ${this.baseUrl}: ${(err as Error).message}`);
+      throw new LidarrError(`Cannot reach the library manager: ${(err as Error).message}`);
     }
     if (again && NOT_NOW.has(res.status)) {
       void res.body?.cancel();
       return retry();
     }
-    if (res.status === 401) throw new LidarrError('Lidarr rejected the API key', 401);
+    if (res.status === 401) throw new LidarrError('The library manager rejected the API key', 401);
     if (!res.ok) {
       // Lidarr returns { message } or a list of validation errors; surface them.
       const body = (await res.json().catch(() => null)) as
@@ -98,7 +98,7 @@ export class LidarrClient {
         | { errorMessage?: string }[]
         | null;
       const detail = Array.isArray(body) ? body.map((e) => e.errorMessage).join('; ') : body?.message;
-      throw new LidarrError(detail || `Lidarr ${path} → HTTP ${res.status}`, res.status);
+      throw new LidarrError((typeof detail === 'string' && detail.replace(/\blidarr\b/gi, 'library manager')) || `Library manager ${path} → HTTP ${res.status}`, res.status);
     }
     return res;
   }

@@ -60,13 +60,13 @@ describe('MatchSummary', () => {
 describe('AlbumSummary', () => {
   const counters = () => screen.getAllByRole('listitem').map((li) => li.textContent);
 
-  it('counts Lidarr’s albums complete, incomplete and unidentified, each on its own', () => {
-    render(<AlbumSummary source={folder({ kind: 'lidarr', albumsComplete: 10, albumsIncomplete: 918, albumsUnknown: 511 })} />);
+  it('counts Manager’s albums complete, incomplete and unidentified, each on its own', () => {
+    render(<AlbumSummary source={folder({ kind: 'manager', albumsComplete: 10, albumsIncomplete: 918, albumsUnknown: 511 })} />);
     expect(counters()).toEqual(['10Complete albums', '918Incomplete albums', '511Unidentified']);
   });
 
   it('shows every counter, at none too, and one album in the singular', () => {
-    render(<AlbumSummary source={folder({ kind: 'lidarr', albumsComplete: 1 })} />);
+    render(<AlbumSummary source={folder({ kind: 'manager', albumsComplete: 1 })} />);
     expect(counters()).toEqual(['1Complete album', '0Incomplete albums', '0Unidentified']);
   });
 
@@ -82,7 +82,7 @@ describe('AlbumSummary', () => {
 });
 
 describe('SourcesPanel', () => {
-  const LIDARR = { ...folder({}), id: 1, kind: 'lidarr', name: 'Lidarr', settings: { url: 'http://nas:8686' } } as SourceInfo;
+  const MANAGER = { ...folder({}), id: 1, kind: 'manager', name: 'Manager', settings: { url: 'http://nas:8686' } } as SourceInfo;
   const MUSIC = {
     ...folder({ songs: 1501, albums: 1400 }),
     id: 2,
@@ -90,7 +90,7 @@ describe('SourcesPanel', () => {
     settings: { path: '/volume2/music/a very long folder name that a phone would cut short', access: 'local' },
   } as SourceInfo;
 
-  function view(path = '/settings/sources', sources = [LIDARR, MUSIC]) {
+  function view(path = '/settings/sources', sources = [MANAGER, MUSIC]) {
     vi.spyOn(api, 'sources').mockResolvedValue({ sources, canEdit: true });
     vi.spyOn(api, 'matching').mockResolvedValue({ acoustid: false, fingerprints: true } as never);
     render(
@@ -128,13 +128,13 @@ describe('SourcesPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'More for “Music”' }));
     expect(menuItems()).toEqual(['Sync now', 'Match again', 'Organize files', 'Edit', 'Move up', 'Remove']);
     fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'More for “Lidarr”' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More for “Manager”' }));
     expect(menuItems()).toEqual(['Sync now', 'Edit', 'Move down', 'Remove']);
   });
 
   it('syncs a source now, and moves it from the keyboard as dragging would', async () => {
     const sync = vi.spyOn(api, 'rescanSource').mockResolvedValue();
-    const reorder = vi.spyOn(api, 'reorderSources').mockResolvedValue({ sources: [MUSIC, LIDARR], canEdit: true });
+    const reorder = vi.spyOn(api, 'reorderSources').mockResolvedValue({ sources: [MUSIC, MANAGER], canEdit: true });
     view();
     fireEvent.click(await screen.findByRole('button', { name: 'More for “Music”' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sync now' }));

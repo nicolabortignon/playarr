@@ -2,9 +2,9 @@ import PlayarrAPI
 
 /// Server answers for the admin panels' tests.
 enum Samples {
-  static func lidarr(id: Int = 1, syncing: Bool = false) -> SourceInfo {
+  static func manager(id: Int = 1, syncing: Bool = false) -> SourceInfo {
     SourceInfo(
-      id: id, kind: .lidarr, name: "Lidarr", position: 0, enabled: true,
+      id: id, kind: .manager, name: "Library manager", position: 0, enabled: true,
       settings: .init(url: "http://192.168.1.10:8686"), secrets: ["apiKey"], lastSyncAt: "2026-11-03T10:00:00Z",
       syncing: syncing, songs: 1200, albums: 100, albumsComplete: 80, albumsIncomplete: 15, albumsUnknown: 5,
       songsComplete: 1000, songsIncomplete: 150, songsUnknown: 50, matched: 0, review: 0, ignored: 0, matching: 0)

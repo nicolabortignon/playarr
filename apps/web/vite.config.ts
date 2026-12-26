@@ -37,7 +37,7 @@ export default defineConfig({
       manifest: {
         name: 'Playarr',
         short_name: 'Playarr',
-        description: 'Music player for your Lidarr library',
+        description: 'A player for your own music library',
         theme_color: '#0f0e0c',
         background_color: '#0f0e0c',
         display: 'standalone',

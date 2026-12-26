@@ -33,7 +33,7 @@ async function health({
   };
   const library = new Library(store, () => [{ id: source, source: { kind: 'lidarr', sync } }], quiet);
   const app = Fastify();
-  if (as !== undefined) actAs(app, [account(1, { role: 'admin' }), account(2)]);
+  if (as !== undefined) actAs(app, [account(1, { role: 'admin' }), account(2), account(3, { canRequest: true, requestAccess: 'wishlist', sources: [] })]);
   apiRoutes(app, {
     config: { pathMap: [] } as unknown as Config,
     lidarr: {
@@ -57,6 +57,13 @@ async function health({
 }
 
 describe('GET /api/health', () => {
+  it('offers a private wishlist with no dependency on the manager and still reports actual media status', async () => {
+    const res = await health({ as: 3, lidarrUp: false, mediaUp: false });
+    expect(res.json()).toMatchObject({ requests: true, wishlistOnly: true, library: { tracks: 0 }, media: { ok: false } });
+    expect(res.json()).not.toHaveProperty('manager');
+    expect((await health({ as: 3, lidarrUp: false })).json()).toMatchObject({ ok: true });
+  });
+
   it('says the database answers, in the form docker/update.sh looks for', async () => {
     const res = await health();
     expect(res.statusCode).toBe(200);
@@ -77,17 +84,17 @@ describe('GET /api/health', () => {
   it('answers with the database working while Lidarr is down and the library can’t load: only `ok` says so', async () => {
     const res = await health({ lidarrUp: false, libraryLoads: false });
     expect(res.statusCode).toBe(200);
-    expect(res.json<HealthStatus>()).toMatchObject({ ok: false, lidarr: { ok: false, error: 'connect ECONNREFUSED' }, database: { ok: true } });
+    expect(res.json<HealthStatus>()).toMatchObject({ ok: false, manager: { ok: false, error: 'connect ECONNREFUSED' }, database: { ok: true } });
   });
 
   it('tells only admins why Lidarr or the music can’t be reached, and Lidarr’s version', async () => {
     const admin = (await health({ as: 1, lidarrUp: false, mediaUp: false })).json<HealthStatus>();
     expect(admin).toMatchObject({
       ok: false,
-      lidarr: { ok: false, error: 'connect ECONNREFUSED' },
+      manager: { ok: false, error: 'connect ECONNREFUSED' },
       media: { source: 'ssh', ok: false, error: expect.stringContaining('/volume2/Music') },
     });
-    expect((await health({ as: 1 })).json<HealthStatus>().lidarr).toEqual({ ok: true, version: '2.9' });
+    expect((await health({ as: 1 })).json<HealthStatus>().manager).toEqual({ ok: true, version: '2.9' });
   });
 
   it('tells members and strangers whether things are fine, in the same shape, without the details', async () => {
@@ -95,7 +102,7 @@ describe('GET /api/health', () => {
       const down = await health({ as, lidarrUp: false, mediaUp: false });
       expect(down.json<HealthStatus>()).toEqual({
         ok: false,
-        lidarr: { ok: false },
+        manager: { ok: false },
         media: { source: 'ssh', ok: false },
         requests: false,
         database: { ok: true },
@@ -104,8 +111,8 @@ describe('GET /api/health', () => {
       });
       for (const detail of ['ECONNREFUSED', '192.168.1.103', '/volume2']) expect(down.body).not.toContain(detail);
       const up = await health({ as });
-      expect(up.json<HealthStatus>()).toMatchObject({ ok: true, lidarr: { ok: true }, media: { source: 'ssh', ok: true } });
-      expect(up.json<HealthStatus>().lidarr).not.toHaveProperty('version');
+      expect(up.json<HealthStatus>()).toMatchObject({ ok: true, manager: { ok: true }, media: { source: 'ssh', ok: true } });
+      expect(up.json<HealthStatus>().manager).not.toHaveProperty('version');
       // The updater asks without signing in, and looks for exactly this.
       expect(up.body).toContain('"database":{"ok":true');
     }

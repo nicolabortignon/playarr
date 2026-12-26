@@ -28,8 +28,8 @@ public final class SourcesModel {
     self.libraryChanged = libraryChanged
   }
 
-  /// Playarr connects to one Lidarr.
-  public var hasLidarr: Bool { sources.contains { $0.kind == .lidarr } }
+  /// Playarr connects to one Manager.
+  public var hasManager: Bool { sources.contains { $0.kind == .manager } }
   /// The AcoustID key matters only with a folder source.
   public var hasFolder: Bool { sources.contains { $0.kind == .folder } }
 

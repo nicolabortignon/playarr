@@ -32,6 +32,21 @@ struct TrackSourceTests {
     #expect(abs(pcm.left[12_345] - sine(12_345, 0)) < 1e-6)
   }
 
+  @Test func continuesReadingWhenTheCompletedFileIsEvictedMidSong() async throws {
+    let audio = try Data(contentsOf: AudioFiles.flac(seconds: 6))
+    try #require(audio.count > TrackSource.readSize * 2)
+    StubServer.serve("/stream/178", .init(body: audio, chunk: 4096))
+    let (source, cache) = source(178)
+    let first = try #require(try await source.read(maxFrames: 4096))
+    for _ in 0..<100 where await cache.isDownloading(178) { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(await cache.completedFile(for: song(178)) != nil)
+    await cache.remove([178])
+    #expect(await cache.completedFile(for: song(178)) == nil)
+    let rest = try await readAll(source)
+    #expect(first.frames + rest.frames == 6 * 44_100)
+    await source.close()
+  }
+
   @Test func aSeekBeyondTheDownloadPlaysTheLevelledStreamFromThatSample() async throws {
     StubServer.serve("/stream/102", .init(body: try Data(contentsOf: AudioFiles.flac(seconds: 2)), pause: .seconds(5)))
     let ramp: (Int, Int) -> Float = { i, c in Float(i % 1000) / 2000 * (c == 0 ? 1 : -1) }

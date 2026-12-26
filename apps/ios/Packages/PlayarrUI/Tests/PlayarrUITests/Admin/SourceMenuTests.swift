@@ -17,8 +17,8 @@ import Testing
     #expect(groups.flatMap(\.self).filter(\.destructive).map(\.title) == ["Remove"])
   }
 
-  @Test func lidarrHasNothingToMatchOrOrganize() {
-    let groups = SourceMenu.groups(Samples.lidarr(), at: 0, of: 2, actions: .init())
+  @Test func managerHasNothingToMatchOrOrganize() {
+    let groups = SourceMenu.groups(Samples.manager(), at: 0, of: 2, actions: .init())
     #expect(titles(groups) == [["Sync now", "Edit"], ["Move down"], ["Remove"]])
   }
 

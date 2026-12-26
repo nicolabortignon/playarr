@@ -18,6 +18,7 @@ interface LidarrSettings {
 /** Settings fields that are never sent to the browser. */
 const SECRET_FIELDS = ['apiKey', 'password'];
 const SEEDED = 'sources.seeded_from_env';
+const LOCAL_ONLY = 'This server accepts only local folders (LOCAL_FOLDERS_ONLY=on). Choose a folder on this server.';
 
 export class SourceError extends Error {
   constructor(
@@ -57,7 +58,39 @@ export class SourceManager {
     private readonly log: { info: (msg: string) => void },
     /** Folders that folder sources may use (FOLDER_ROOTS). */
     private readonly folderRoots: string[] = ['/'],
-  ) {}
+    private readonly localFoldersOnly = false,
+  ) {
+    if (localFoldersOnly) {
+      if (!folderRoots.length || folderRoots.some((root) => !posix.isAbsolute(root) || posix.normalize(root) === '/')) {
+        throw new Error('LOCAL_FOLDERS_ONLY=on requires explicit FOLDER_ROOTS below /');
+      }
+      // Check disabled sources as well. They could be enabled later, and a saved connection can be used to browse.
+      for (const source of store.listSources()) this.checkStoredSource(source);
+    }
+  }
+
+  private checkStoredSource(source: SourceRecord) {
+    if (!this.localFoldersOnly) return;
+    const { access, path } = source.settings as FolderSettings;
+    if (source.kind !== 'folder' || (access ?? 'local') !== 'local') {
+      throw new Error(`LOCAL_FOLDERS_ONLY=on conflicts with saved source ${source.id}. Remove nonlocal sources first or use a separate DATA_DIR.`);
+    }
+    try {
+      this.checkFolder(path ?? '');
+    } catch (err) {
+      throw new Error(`LOCAL_FOLDERS_ONLY=on cannot use saved folder ${source.id}. Check FOLDER_ROOTS and the mount. ${(err as Error).message}`);
+    }
+  }
+
+  /** Applies both before verification (which can log in) and when saving without verification. */
+  private checkInput(input: SourceInput, source?: SourceRecord) {
+    if (!this.localFoldersOnly) return;
+    const kind = input.kind ?? source?.kind;
+    const access = input.settings?.access ?? source?.settings.access ?? 'local';
+    if (kind !== 'folder' || (source && source.kind !== 'folder') || access !== 'local' || input.settings?.url || input.settings?.apiKey) {
+      throw new SourceError(LOCAL_ONLY, 403);
+    }
+  }
 
   /** Folder scans hand new files to the matcher; Settings shows its progress. */
   useMatcher(matcher: MatcherHandle) {
@@ -71,6 +104,10 @@ export class SourceManager {
 
   /** Copy .env's Lidarr settings into the database, once. After that, Settings owns them. */
   seedFromEnv(env: { url?: string; apiKey?: string }) {
+    if (this.localFoldersOnly) {
+      if (env.url || env.apiKey) throw new Error('LOCAL_FOLDERS_ONLY=on cannot import a library manager from the environment');
+      return;
+    }
     if (this.store.appSetting(SEEDED)) {
       if (env.url || env.apiKey) {
         this.log.info('LIDARR_URL and LIDARR_API_KEY in .env are ignored: Lidarr is managed in Settings → Sources');
@@ -82,7 +119,7 @@ export class SourceManager {
       // Phase 1 created the Lidarr row without settings. Keep its id: its copies point at it.
       const existing = this.store.listSources().find((s) => s.kind === 'lidarr');
       if (existing) this.store.updateSource(existing.id, { settings });
-      else this.store.addSource('lidarr', 'Lidarr', settings);
+      else this.store.addSource('lidarr', 'Library manager', settings);
       this.log.info('Lidarr settings copied from .env into Settings → Sources');
     }
     this.store.setAppSetting(SEEDED, new Date().toISOString());
@@ -93,6 +130,7 @@ export class SourceManager {
     const list: { id: number; source: CatalogSource }[] = [];
     let lidarrSet = false;
     for (const s of this.store.listSources()) {
+      this.checkStoredSource(s);
       if (!s.enabled) continue;
       if (s.kind === 'lidarr' && !lidarrSet) {
         const settings = s.settings as LidarrSettings;
@@ -143,15 +181,16 @@ export class SourceManager {
 
   /** `verified`: what `verify` found, saved with the source (the host's key). */
   add(input: SourceInput, verified: Verified = {}): SourceInfo {
-    const kind = input.kind ?? 'lidarr';
+    this.checkInput(input);
+    const kind = input.kind ?? 'manager';
     let id: number;
-    if (kind === 'lidarr') {
+    if (kind === 'manager') {
       const { url, apiKey } = input.settings ?? {};
-      if (!url || !apiKey) throw new SourceError('A Lidarr source needs a URL and an API key', 400);
+      if (!url || !apiKey) throw new SourceError('A library manager needs a URL and an API key', 400);
       if (this.store.listSources().some((s) => s.kind === 'lidarr')) {
-        throw new SourceError('There is already a Lidarr source', 409);
+        throw new SourceError('There is already a library manager', 409);
       }
-      id = this.store.addSource('lidarr', input.name?.trim() || 'Lidarr', { url: trimUrl(url), apiKey });
+      id = this.store.addSource('lidarr', input.name?.trim() || 'Library manager', { url: trimUrl(url), apiKey });
     } else if (kind === 'folder') {
       const settings = withHostKey(this.folderSettings(input.settings), verified);
       const path = settings.path!;
@@ -168,6 +207,7 @@ export class SourceManager {
   update(id: number, input: SourceInput, verified: Verified = {}): SourceInfo {
     const source = this.store.source(id);
     if (!source) throw new SourceError('Source not found', 404);
+    this.checkInput(input, source);
     const { url, apiKey } = input.settings ?? {};
     let settings: Record<string, unknown> | undefined;
     if (input.settings && source.kind === 'folder') {
@@ -176,7 +216,7 @@ export class SourceManager {
       const saved = source.settings as LidarrSettings;
       // The saved key only ever goes to the server it was saved for: a new address needs its key.
       if (url && !apiKey && saved.url && !sameServer(url, saved.url)) {
-        throw new SourceError('Enter the API key for the new Lidarr address', 400);
+        throw new SourceError('Enter the API key for the new library manager address', 400);
       }
       settings = { ...source.settings, ...(url ? { url: trimUrl(url) } : {}), ...(apiKey ? { apiKey } : {}) };
     }
@@ -205,6 +245,7 @@ export class SourceManager {
   async verify(input: SourceInput, id?: number): Promise<Verified> {
     const source = id !== undefined ? this.store.source(id) : undefined;
     if (id !== undefined && !source) throw new SourceError('Source not found', 404);
+    this.checkInput(input, source);
     const kind = source?.kind ?? input.kind ?? 'lidarr';
     if (kind !== 'folder' || !input.settings) return {};
     const saved = (source?.settings ?? {}) as FolderSettings;
@@ -231,6 +272,7 @@ export class SourceManager {
     const saved = (source?.kind === 'folder' ? source.settings : {}) as FolderSettings;
     const access = req.connection?.access ?? saved.access ?? 'local';
     if (access === 'local') return this.listFolders(req.path);
+    if (this.localFoldersOnly) throw new SourceError(LOCAL_ONLY, 403);
     const c = req.connection ?? { access };
     const host = c.host?.trim() || saved.host;
     const user = c.user?.trim() || saved.user;
@@ -278,11 +320,12 @@ export class SourceManager {
 
   /** Try a Lidarr connection. With an id and no key, the saved key is used. */
   async test(input: { id?: number; url?: string; apiKey?: string }): Promise<SourceTestResult> {
+    if (this.localFoldersOnly) throw new SourceError(LOCAL_ONLY, 403);
     const saved = input.id !== undefined ? (this.store.source(input.id)?.settings as LidarrSettings | undefined) : undefined;
     const url = input.url || saved?.url;
     // The saved key only ever goes to the server it was saved for, never to an address typed in a test.
     const apiKey = input.apiKey || (url && saved?.url && sameServer(url, saved.url) ? saved.apiKey : undefined);
-    if (!url || !apiKey) return { ok: false, error: input.url && saved?.apiKey ? 'Enter the API key for this address' : 'Enter the Lidarr URL and API key' };
+    if (!url || !apiKey) return { ok: false, error: input.url && saved?.apiKey ? 'Enter the API key for this address' : 'Enter the library manager URL and API key' };
     try {
       const status = await new LidarrClient(trimUrl(url), apiKey).systemStatus();
       return { ok: true, version: status.version };
@@ -293,7 +336,7 @@ export class SourceManager {
 
   async listFolders(path: string | undefined): Promise<FolderListing> {
     try {
-      return await listFolders(path, this.folderRoots);
+      return await listFolders(path, this.folderRoots, this.localFoldersOnly);
     } catch (err) {
       throw new SourceError((err as Error).message, 400);
     }
@@ -348,7 +391,7 @@ export class SourceManager {
 
   private checkFolder(path: string): string {
     try {
-      return checkFolder(path, this.folderRoots);
+      return checkFolder(path, this.folderRoots, this.localFoldersOnly);
     } catch (err) {
       throw new SourceError((err as Error).message, 400);
     }
@@ -367,6 +410,11 @@ export class SourceManager {
   }
 }
 
+/** Retain custom labels, including folder names, when reading a database with the old default. */
+export function sourceName(source: Pick<SourceRecord, 'kind' | 'name'>): string {
+  return source.kind === 'lidarr' && source.name.toLowerCase() === 'lidarr' ? 'Library manager' : source.name;
+}
+
 function toInfo(
   s: SourceRecord,
   counts: SourceCounts | undefined,
@@ -377,8 +425,8 @@ function toInfo(
   const localPath = folder && (folder.access ?? 'local') === 'local' ? folder.path : undefined;
   return {
     id: s.id,
-    kind: s.kind,
-    name: s.name,
+    kind: s.kind === 'folder' ? 'folder' : 'manager',
+    name: sourceName(s),
     position: s.position,
     enabled: s.enabled,
     ...(opts.includeSettings ? { settings: publicSettings(s) } : {}),

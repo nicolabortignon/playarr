@@ -2,11 +2,11 @@ import Foundation
 import Observation
 import PlayarrAPI
 
-/// Settings → Requests: whether people can request albums, whether Lidarr searches at once, and where new
-/// artists go (root folder, quality and metadata profiles from Lidarr's lists; nothing chosen: Lidarr's default).
+/// Settings → Requests: whether people automatic searches, whether Manager searches at once, and where new
+/// artists go (root folder, quality and metadata profiles from Manager's lists; nothing chosen: Manager's default).
 @MainActor @Observable
 public final class RequestSettingsModel {
-  /// One picker's choices: the default first, a saved choice Lidarr no longer has, then Lidarr's.
+  /// One picker's choices: the default first, a saved choice Manager no longer has, then Manager's.
   public struct Choice<Value: Hashable>: Hashable {
     public let value: Value?
     public let label: String
@@ -20,8 +20,8 @@ public final class RequestSettingsModel {
   @ObservationIgnored private let api: any APISending
   @ObservationIgnored private let requestsChanged: @MainActor () -> Void
 
-  public static let defaultLabel = "Lidarr’s default"
-  public static let defaultHelp = "Lidarr’s default is the root folder’s own setting, or the value in Playarr’s .env file when there is one."
+  public static let defaultLabel = "Library manager default"
+  public static let defaultHelp = "The library manager uses the root folder’s settings unless Playarr’s .env file overrides them."
 
   public init(api: any APISending, requestsChanged: @escaping @MainActor () -> Void = {}) {
     self.api = api
@@ -37,17 +37,17 @@ public final class RequestSettingsModel {
     }
   }
 
-  /// Retry after Lidarr's choices couldn't be fetched.
+  /// Retry after Manager's choices couldn't be fetched.
   public func retry() async {
     retrying = true
     defer { retrying = false }
     await load()
   }
 
-  /// "Couldn’t get the choices from Lidarr: <why>", when Lidarr is set up but its lists didn't come.
+  /// "Couldn’t load options from the library manager: <why>", when Manager is set up but its lists didn't come.
   public var optionsProblem: String? {
-    guard let info, info.lidarr, info.options == nil else { return nil }
-    return "Couldn’t get the choices from Lidarr\(info.error.map { ": \($0)" } ?? ".")"
+    guard let info, info.manager, info.options == nil else { return nil }
+    return "Couldn’t load options from the library manager\(info.error.map { ": \($0)" } ?? ".")"
   }
 
   public var rootFolders: [Choice<String>] {
@@ -68,7 +68,7 @@ public final class RequestSettingsModel {
   public func setEnabled(_ on: Bool) async { await save(RequestSettingsPatch(enabled: on)) { $0.enabled = on } }
   public func setSearchOnAdd(_ on: Bool) async { await save(RequestSettingsPatch(searchOnAdd: on)) { $0.searchOnAdd = on } }
 
-  /// nil goes back to Lidarr's default (sent as null).
+  /// nil goes back to Manager's default (sent as null).
   public func setRootFolder(_ path: String?) async {
     await save(RequestSettingsPatch(rootFolderPath: .some(path))) { $0.rootFolderPath = path }
   }
@@ -83,9 +83,9 @@ public final class RequestSettingsModel {
 
   private func choices<Value: Hashable>(_ saved: Value?, _ options: [(Value, String)], missing: (Value) -> String) -> [Choice<Value>] {
     var list = [Choice<Value>(value: nil, label: Self.defaultLabel)]
-    // A choice Lidarr no longer has still shows, so it's clear why the default is used.
+    // A choice Manager no longer has still shows, so it's clear why the default is used.
     if let saved, !options.contains(where: { $0.0 == saved }) {
-      list.append(Choice(value: saved, label: "\(missing(saved)) (no longer in Lidarr)"))
+      list.append(Choice(value: saved, label: "\(missing(saved)) (no longer available)"))
     }
     list += options.map { Choice(value: $0.0, label: $0.1) }
     return list

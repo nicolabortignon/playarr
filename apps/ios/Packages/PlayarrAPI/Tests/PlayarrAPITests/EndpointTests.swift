@@ -35,6 +35,20 @@ import Testing
         #expect(try body(API.Accounts.create(username: "sam", name: "Sam", role: .member, canRequest: false, sources: nil))["requestAccess"] == nil)
     }
 
+    @Test func personalAndManagedAlbumsUseDistinctMutations() throws {
+        let id = "ab15100c-3568-4d1d-ba35-522122f9ea00"
+        let ref = AlbumRef(mbid: id, artistName: "Massive Attack", albumTitle: "Heligoland")
+        let save = API.Wishlist.save(ref)
+        #expect(save.method == .post)
+        #expect(save.path == "/api/wishlist")
+        #expect(try body(save) as? [String: String] == ["mbid": id, "artistName": ref.artistName, "albumTitle": ref.albumTitle])
+        #expect(API.Wishlist.remove(mbid: id).method == .delete)
+        #expect(API.Wishlist.remove(mbid: id).path == "/api/wishlist/\(id)")
+        #expect(API.Requests.list().path == "/api/requests")
+        #expect(API.Requests.request(ref).path == "/api/requests")
+        #expect(API.Requests.remove(mbid: id).path == "/api/requests/\(id)")
+    }
+
     @Test func answersAndMarksRequestsByTheirReleaseGroup() throws {
         #expect(API.Requests.approve(mbid: "rg-1").method == .post)
         #expect(API.Requests.approve(mbid: "rg-1").path == "/api/requests/rg-1/approve")

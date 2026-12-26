@@ -1,4 +1,5 @@
 import type { FileTags, TrackCopyMetadata, TrackMetadata } from '@playarr/shared';
+import { sourceName } from '../catalog/sources.ts';
 import type { CatalogStore } from '../catalog/store.ts';
 import type { TagInfo } from '../catalog/tags.ts';
 import { mapPath } from '../media/index.ts';
@@ -33,8 +34,8 @@ export async function trackMetadata(deps: Deps, trackId: number, withPaths: bool
       playing: c.id === playing,
       source: {
         id: c.sourceId,
-        name: source?.name ?? 'Removed source',
-        kind: source?.kind ?? 'folder',
+        name: source ? sourceName(source) : 'Removed source',
+        kind: source?.kind === 'lidarr' ? 'manager' : 'folder',
         ...(withPaths && source ? { location: locationOf(source.kind, source.settings) } : {}),
       },
       ...(withPaths ? { path: c.path } : {}),
@@ -75,7 +76,7 @@ export async function trackMetadata(deps: Deps, trackId: number, withPaths: bool
 
 /** Where a source's files live, without any secret. */
 function locationOf(kind: string, settings: Record<string, unknown>): string {
-  if (kind === 'lidarr') return 'Lidarr';
+  if (kind === 'lidarr') return 'Library manager';
   const access = (settings.access as string | undefined) ?? 'local';
   if (access === 'local') return 'This server';
   const host = String(settings.host ?? '');

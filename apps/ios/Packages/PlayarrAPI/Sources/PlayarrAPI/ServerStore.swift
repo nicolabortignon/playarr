@@ -212,6 +212,11 @@ public final class ServerStore {
         if let record = account(key), let client = client(for: record) {
             _ = try? await client.send(API.Auth.signOut())
         }
+        forgetAccount(key)
+    }
+
+    /// After a confirmed server deletion there is no session left to sign out.
+    public func forgetAccount(_ key: AccountKey) {
         try? secrets.removeToken(for: key.keychainAccount)
         clients[key] = nil
         homes[key] = nil

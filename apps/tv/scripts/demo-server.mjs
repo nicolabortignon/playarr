@@ -99,7 +99,7 @@ async function makeLibrary() {
 async function start() {
   await makeLibrary();
   const data = mkdtempSync(join(tmpdir(), 'playarr-tv-demo-'));
-  // A clean environment: the repo's .env may point at Lidarr or a real music folder.
+  // A clean environment: the repo's .env may point at Manager or a real music folder.
   const env = {
     PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), HOST: '0.0.0.0', DATA_DIR: join(data, 'data'),
     CACHE_DIR: join(data, 'cache'), ANALYSIS: 'off', BONJOUR: 'off', SERVER_NAME: 'Playarr demo', FOLDER_ROOTS: LIBRARY,

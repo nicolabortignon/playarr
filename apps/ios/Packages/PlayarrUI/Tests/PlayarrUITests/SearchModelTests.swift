@@ -52,13 +52,13 @@ import Testing
   }
 
   @Test func anEmptySearchSaysWhatFollowsOrWhatToTry() async {
-    // No Lidarr: nothing beyond the library to look in, so what to try, and New search.
+    // No Manager: nothing beyond the library to look in, so what to try, and New search.
     let alone = SearchModel.notFound("zzz", asksBeyond: false, beyond: nil)
     #expect(alone.line == PageLines.search("zzz"))
     #expect(alone.offersNewSearch)
     let api = FakeAPI()
     let beyond = DiscoverSearchModel(context: DiscoverContext(api: api, account: account(), clock: TestClock(), toast: { _, _ in }), clock: TestClock())
-    // Lidarr's answer still to come: what's out there follows, so no New search yet.
+    // Manager's answer still to come: what's out there follows, so no New search yet.
     beyond.update("zzz")
     let waiting = SearchModel.notFound("zzz", asksBeyond: true, beyond: beyond)
     #expect(waiting.line == PageLines.search("zzz", beyond: true))
@@ -74,7 +74,7 @@ import Testing
     let nowhere = SearchModel.notFound("zzzz", asksBeyond: true, beyond: beyond)
     #expect(nowhere.line == PageLines.search("zzzz", nothingAnywhere: true))
     #expect(nowhere.offersNewSearch)
-    // Lidarr couldn't answer: as without it.
+    // Manager couldn't answer: as without it.
     api.fail(.get, "/api/discover/search", status: 502, "MusicBrainz didn’t answer")
     let failing = DiscoverSearchModel(context: DiscoverContext(api: api, account: account(), clock: TestClock(), toast: { _, _ in }), clock: TestClock())
     failing.update("air")

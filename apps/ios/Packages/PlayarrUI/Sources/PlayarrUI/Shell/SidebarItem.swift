@@ -20,7 +20,7 @@ public enum SidebarItem: Hashable, Sendable, Codable {
     case .favorites: "Favorites"
     case .downloads: "Downloads"
     case .queue: "Queue"
-    case .requests: "Requests"
+    case .requests: "Wishlist"
     case .playlists: "Playlists"
     case .playlist: "Playlist"
     case .settings: "Settings"

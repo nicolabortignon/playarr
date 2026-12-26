@@ -21,6 +21,11 @@ extension API {
         /// The accounts left (the last admin can't be deleted).
         public static func delete(id: Int) -> Endpoint<[ListedAccount]> { Endpoint(.delete, "/api/accounts/\(id)") }
 
+        /// Only the signed-in account, confirmed with its current password.
+        public static func deleteMine(password: String) -> Endpoint<NoContent> {
+            Endpoint(.post, "/api/accounts/me/delete", body: ["password": password])
+        }
+
         /// A new setup code; every session of the account is signed out.
         public static func reset(id: Int) -> Endpoint<SetupCode> { Endpoint(.post, "/api/accounts/\(id)/reset") }
 

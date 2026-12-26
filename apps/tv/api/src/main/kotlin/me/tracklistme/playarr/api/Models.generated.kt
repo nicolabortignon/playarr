@@ -27,11 +27,11 @@ public data class Account(
     public val name: String,
     public val role: AccountRole,
     /**
-     * May ask for albums: true for `requestAccess` `on` and `ask` alike.
+     * May ask for albums: true for `on`, `ask` and `wishlist`.
      */
     public val canRequest: Boolean,
     /**
-     * Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to Lidarr). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
+     * Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to the library manager). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
      */
     public val requestAccess: RequestAccess? = null,
     public val sources: List<Int>?,
@@ -73,7 +73,7 @@ public data class Album(
     public val totalTrackCount: Int,
     public val coverUrl: String? = null,
     /**
-     * The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (Lidarr's, a folder file's, or its Cover Art Archive fallback), even a gray one.
+     * The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (the library manager's, a folder file's, or its Cover Art Archive fallback), even a gray one.
      */
     public val coverColor: String? = null,
     /**
@@ -83,7 +83,7 @@ public data class Album(
     public val addedAt: String? = null,
     public val format: AudioFormat? = null,
     /**
-     * MusicBrainz release group, when known: what a request for the rest of the album asks Lidarr for.
+     * MusicBrainz release group, when known: what a request for the rest of the album asks the library manager for.
      */
     public val mbid: String? = null,
     /**
@@ -108,7 +108,7 @@ public data class AlbumDetail(
     public val totalTrackCount: Int,
     public val coverUrl: String? = null,
     /**
-     * The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (Lidarr's, a folder file's, or its Cover Art Archive fallback), even a gray one.
+     * The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (the library manager's, a folder file's, or its Cover Art Archive fallback), even a gray one.
      */
     public val coverColor: String? = null,
     /**
@@ -118,7 +118,7 @@ public data class AlbumDetail(
     public val addedAt: String? = null,
     public val format: AudioFormat? = null,
     /**
-     * MusicBrainz release group, when known: what a request for the rest of the album asks Lidarr for.
+     * MusicBrainz release group, when known: what a request for the rest of the album asks the library manager for.
      */
     public val mbid: String? = null,
     /**
@@ -196,6 +196,10 @@ public data class AlbumRef(
  */
 @Serializable
 public data class AlbumRequest(
+    /**
+     * Saved for this account only. Never queued for approval or acquisition.
+     */
+    public val wishlistOnly: Boolean? = null,
     public val mbid: String,
     public val title: String,
     public val artistName: String,
@@ -211,7 +215,7 @@ public data class AlbumRequest(
      */
     public val askedBy: List<String>? = null,
     /**
-     * Absent once it has gone to Lidarr (asked for by an account that may request, or approved); `waiting` while an admin hasn't answered, `declined` after one said no.
+     * Absent once it has gone to the library manager (asked for by an account that may request, or approved); `waiting` while an admin hasn't answered, `declined` after one said no.
      */
     public val approval: RequestApproval? = null,
     /**
@@ -827,22 +831,26 @@ public data class FolderListing(
 }
 
 /**
- * GET /api/health. Everyone hears whether things are fine; the details (Lidarr's version, and why Lidarr or the music can't be reached, which can name addresses and paths) go to admins only.
+ * GET /api/health. Everyone hears whether things are fine; the details (the library manager's version, and why the library manager or the music can't be reached, which can name addresses and paths) go to admins only.
  */
 @Serializable
 public data class HealthStatus(
+    /**
+     * Private wishlist additions stay on this server and never start a search.
+     */
+    public val wishlistOnly: Boolean? = null,
     public val ok: Boolean,
     /**
-     * Absent when there is no Lidarr source. `version` and `error` only for admins.
+     * Absent when there is no library manager. `version` and `error` only for admins.
      */
-    public val lidarr: Lidarr? = null,
+    public val manager: Manager? = null,
     /**
      * `error` only for admins.
      */
     public val media: Media,
     public val library: LibraryStats? = null,
     /**
-     * A Lidarr source is set up and requests are allowed in Settings.
+     * This account can add to a private wishlist or send albums to the configured library manager.
      */
     public val requests: Boolean,
     /**
@@ -851,7 +859,7 @@ public data class HealthStatus(
     public val database: Database? = null,
 ) {
     @Serializable
-    public data class Lidarr(
+    public data class Manager(
         public val ok: Boolean,
         public val version: String? = null,
         public val error: String? = null,
@@ -959,11 +967,11 @@ public data class ListedAccount(
     public val name: String,
     public val role: AccountRole,
     /**
-     * May ask for albums: true for `requestAccess` `on` and `ask` alike.
+     * May ask for albums: true for `on`, `ask` and `wishlist`.
      */
     public val canRequest: Boolean,
     /**
-     * Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to Lidarr). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
+     * Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to the library manager). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
      */
     public val requestAccess: RequestAccess? = null,
     public val sources: List<Int>?,
@@ -1999,7 +2007,7 @@ public data class RecommendedTrack(
      */
     public val track: Track? = null,
     /**
-     * Set when it isn't: request its album through Lidarr.
+     * Set when it isn't: request its album through the library manager.
      */
     public val album: AlbumRef? = null,
     public val availability: Availability? = null,
@@ -2049,12 +2057,12 @@ public sealed interface RematchResult {
     }
 
     @Serializable
-    public data class Lidarr(
+    public data class Manager(
         /**
-         * Lidarr is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync.
+         * The library manager is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync.
          */
         public val message: String,
-        @EncodeDefault override val kind: String = "lidarr",
+        @EncodeDefault override val kind: String = "manager",
     ) : RematchResult
 
     /** A `kind` this version of the app doesn't know yet. */
@@ -2066,7 +2074,7 @@ public sealed interface RematchResult {
         override fun selectDeserializer(element: JsonElement): DeserializationStrategy<RematchResult> =
             when ((element as? JsonObject)?.get("kind")?.let { (it as? JsonPrimitive)?.contentOrNull }) {
                 "folder" -> Folder.serializer()
-                "lidarr" -> Lidarr.serializer()
+                "manager" -> Manager.serializer()
                 else -> Unknown.serializer()
             }
     }
@@ -2101,7 +2109,7 @@ public data class RenderProgress(
 }
 
 /**
- * How an account's album requests go: straight to Lidarr, to an admin to approve or decline first, or not at all.
+ * How an account adds albums: automatic, subject to approval, private wishlist only, or disabled.
  */
 @Serializable
 @JvmInline
@@ -2114,13 +2122,14 @@ public value class RequestAccess(public val value: String) {
     public companion object {
         public val On: RequestAccess = RequestAccess("on")
         public val Ask: RequestAccess = RequestAccess("ask")
+        public val Wishlist: RequestAccess = RequestAccess("wishlist")
         public val Off: RequestAccess = RequestAccess("off")
-        public val entries: List<RequestAccess> = listOf(On, Ask, Off)
+        public val entries: List<RequestAccess> = listOf(On, Ask, Wishlist, Off)
     }
 }
 
 /**
- * Where a request stands with the admins, until it goes to Lidarr: waiting for one to approve or decline it, or declined.
+ * Where a request stands with the admins, until it goes to the library manager: waiting for one to approve or decline it, or declined.
  */
 @Serializable
 @JvmInline
@@ -2141,11 +2150,11 @@ public value class RequestApproval(public val value: String) {
 public data class RequestSettings(
     public val enabled: Boolean,
     /**
-     * Run Lidarr's album search right after adding; off leaves it to Lidarr's schedule.
+     * Run the library manager's album search right after adding; off leaves it to the library manager's schedule.
      */
     public val searchOnAdd: Boolean,
     /**
-     * Unset: .env, else Lidarr's default.
+     * Unset: .env, else the library manager's default.
      */
     public val rootFolderPath: String? = null,
     public val qualityProfileId: Int? = null,
@@ -2153,25 +2162,25 @@ public data class RequestSettings(
 )
 
 /**
- * GET /api/settings/requests: the settings, and Lidarr's choices (absent when Lidarr isn't set up or can't be reached).
+ * GET /api/settings/requests: the settings, and the library manager's choices (absent when the library manager isn't set up or can't be reached).
  */
 @Serializable
 public data class RequestSettingsInfo(
     public val enabled: Boolean,
     /**
-     * Run Lidarr's album search right after adding; off leaves it to Lidarr's schedule.
+     * Run the library manager's album search right after adding; off leaves it to the library manager's schedule.
      */
     public val searchOnAdd: Boolean,
     /**
-     * Unset: .env, else Lidarr's default.
+     * Unset: .env, else the library manager's default.
      */
     public val rootFolderPath: String? = null,
     public val qualityProfileId: Int? = null,
     public val metadataProfileId: Int? = null,
-    public val lidarr: Boolean,
+    public val manager: Boolean,
     public val options: Options? = null,
     /**
-     * Why the options are missing, when Lidarr is set up.
+     * Why the options are missing, when the library manager is set up.
      */
     public val error: String? = null,
 ) {
@@ -2548,7 +2557,7 @@ public data class SourceInfo(
     public val songs: Int,
     public val albums: Int,
     /**
-     * Albums this source has every song of (their length known from Lidarr, a MusicBrainz match or the files' track total).
+     * Albums this source has every song of (their length known from the library manager, a MusicBrainz match or the files' track total).
      */
     public val albumsComplete: Int,
     /**
@@ -2621,7 +2630,7 @@ public data class SourceInput(
     public val name: String? = null,
     public val enabled: Boolean? = null,
     /**
-     * Lidarr: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise).
+     * Library manager: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise).
      */
     public val settings: Settings? = null,
 ) {
@@ -2649,9 +2658,9 @@ public value class SourceKind(public val value: String) {
     override fun toString(): String = value
 
     public companion object {
-        public val Lidarr: SourceKind = SourceKind("lidarr")
+        public val Manager: SourceKind = SourceKind("manager")
         public val Folder: SourceKind = SourceKind("folder")
-        public val entries: List<SourceKind> = listOf(Lidarr, Folder)
+        public val entries: List<SourceKind> = listOf(Manager, Folder)
     }
 }
 
@@ -2738,7 +2747,7 @@ public data class TrackCopyMetadata(
      */
     public val path: String? = null,
     /**
-     * Where Playarr reads it, when that differs (a Lidarr path mapped through PATH_MAP): home network only.
+     * Where Playarr reads it, when that differs (a managed path mapped through PATH_MAP): home network only.
      */
     public val readPath: String? = null,
     public val size: Long,

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// On a library artist's page: their albums and EPs not in the library at all, from their MusicBrainz discography,
 /// each with Request where requesting is possible (pages/Artist.tsx NotInLibrary). For every artist with a MusicBrainz
-/// id, with or without Lidarr (without, the server reads the discography from MusicBrainz itself), as on the web.
+/// id, with or without Manager (without, the server reads the discography from MusicBrainz itself), as on the web.
 public struct NotInLibrarySection: View {
   let artistMbid: String
   let owned: [Album]

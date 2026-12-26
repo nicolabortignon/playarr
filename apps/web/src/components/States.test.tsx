@@ -12,10 +12,10 @@ const show = (element: ReactNode) => render(<RouterProvider router={createMemory
 describe('ErrorState', () => {
   it('says the needle skipped, why, and offers to try again and a way home', () => {
     const retry = vi.fn();
-    show(<ErrorState error={new Error('Lidarr is down')} onRetry={retry} />);
+    show(<ErrorState error={new Error('Manager is down')} onRetry={retry} />);
     // docs/design.md, The lines: a page that failed.
     expect(screen.getByText('The needle skipped.')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('Lidarr is down');
+    expect(screen.getByRole('alert').textContent).toContain('Manager is down');
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(retry).toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Back home' }).getAttribute('href')).toBe('/');

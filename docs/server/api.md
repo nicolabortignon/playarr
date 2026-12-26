@@ -2,6 +2,10 @@
 
 Every route the Playarr server answers, grouped by what it's for, with who may call it. The routes are registered in `apps/server/src/routes/*.ts` and wired in `apps/server/src/index.ts`; the shared request and response types are in `packages/shared`. How the server fits with the rest is in [../architecture.md](../architecture.md).
 
+## Client versions
+
+Current clients send `X-Playarr-API: 2` as well as the existing `X-Playarr: 1` request header. Health and automation settings use `manager`. A source kind is `folder` or `manager`. The server accepts the old input spelling and responds to older clients that sent only the original app header with the earlier source and settings fields. Version selection never grants a permission. Update the server first, then the clients.
+
 ## Who may call a route
 
 | mark | meaning |
@@ -24,13 +28,13 @@ Every route the Playarr server answers, grouped by what it's for, with who may c
 
 | method and path | purpose | who |
 |---|---|---|
-| `GET /api/health` | Lidarr reachable? music files readable? the database working? library stats (only when signed in), whether requests are on for the caller; why Lidarr or the music can't be reached, and Lidarr's version, only for admins | open |
+| `GET /api/health` | Library manager reachable? music files readable? the database working? library stats (only when signed in), whether requests are on for the caller; connection errors and manager version, only for admins | open |
 | `GET /api/artists?offset=&limit=`, `/api/artists/:id`, `/api/artists/:id/tracks` | artists A to Z (all, or a page), one artist, an artist's songs | signed in |
 | `GET /api/albums?sort=&limit=&offset=&genre=&fidelity=`, `/api/albums/filters`, `/api/albums/random`, `/api/albums/:id`, `/api/tracks/random` | albums by title, artist, year or added (all, the first `limit`, or a page), those of a genre and a fidelity when asked; what the albums can be filtered by; random albums or songs, one album | signed in |
 | `GET /api/search?q=` | artists, albums, songs and playlists in the library; when nothing matches as typed, what's a letter or two away, with `near: true` | signed in |
 | `GET /api/tracks/:id/metadata` | everything about a song (Show metadata); file paths only for admins | signed in |
 | `GET /api/tracks/:id/lyrics` | lyrics: `.lrc`, tags or LRCLIB | signed in |
-| `POST /api/files/:fileId/rematch` | match a folder file again, or ask Lidarr to refresh the artist | admin |
+| `POST /api/files/:fileId/rematch` | match a folder file again, or ask the library manager to refresh the artist | admin |
 | `POST /api/library/refresh` | full rescan of every source | admin |
 | `GET /api/musicbrainz/status` | MusicBrainz queue status and files waiting for matching | signed in |
 
@@ -40,7 +44,7 @@ Every route the Playarr server answers, grouped by what it's for, with who may c
 
 Albums and songs, wherever they're answered, carry their cover's colors once the server has read it: `coverColor` (what it reads as from afar, for the space a loading cover takes) and `coverAccent` (the accent the apps would pick from it), as `#rrggbb`. See [streaming-and-art.md](streaming-and-art.md#cover-colors).
 
-**Health.** Everyone gets the same shape: `ok` (Lidarr and the music both reachable), `lidarr.ok` (when there's a Lidarr source), `media.source` and `media.ok`, `requests`, `database`, and `library` once signed in. Lidarr's `version`, and the `error` saying why Lidarr or the music can't be reached, go to admins only (before setup, to the home network), as they can name addresses and paths. `database` is the same for everyone: the updater asks without signing in, and an update waits for `"database":{"ok":true` ([updates-and-deploy.md](updates-and-deploy.md), section 5).
+**Health.** `wishlistOnly` indicates a private save-only list. `requests` indicates whether additions are available for the caller. Private wishlists do not need the library manager and skip its probe. Other clients see `manager.ok` when a manager is configured. All responses report `media` and `database`, with `library` scoped to the signed-in account. Only admins see manager version and connection error details. The updater checks `database.ok` ([deployment](updates-and-deploy.md)).
 
 ### Audio and artwork
 
@@ -51,7 +55,7 @@ Albums and songs, wherever they're answered, carry their cover's colors once the
 | `GET/HEAD /stream/:fileId/levelled.wav?gain=` | the song at its even-volume level, 16-bit 44.1 kHz WAV, gain ±20 dB | signed in |
 | `GET/HEAD /stream/:fileId/aac?kbps=&start=`, `/levelled.aac?gain=&kbps=&start=` | the song encoded as it's asked for: AAC in fragmented MP4 at 64, 128 or 256 kbps, from sample `start` (44.1 kHz), leveled at `gain`; every sample where the file has it. 503 with `Retry-After` when too many are encoding | signed in |
 | `GET/HEAD /stream/:fileId/opus`, `/levelled.opus` | the same as Opus (no client plays it yet) | signed in |
-| `GET /art/:kind/:id/:type`, `/art/copy/:id`, `/art/remote?url=` | Lidarr artwork, a folder file's picture, allowlisted remote artwork; resized WebP, cached | signed in |
+| `GET /art/:kind/:id/:type`, `/art/copy/:id`, `/art/remote?url=` | library manager artwork, a folder file's picture, allowlisted remote artwork; resized WebP, cached | signed in |
 | `GET /art/playlist/:id`, `/art/playlist/:id/preview` | a playlist's generated cover, a candidate cover | signed in |
 | `POST /api/levels` | even-volume gains (track and album) for up to 50 songs | signed in |
 | `POST /api/mix-maps`; `GET\|PUT /api/recordings/:id/cues` | mix maps for up to 50 songs; mix points set by hand | signed in |
@@ -73,15 +77,17 @@ Details in [streaming-and-art.md](streaming-and-art.md) and [../mixing.md](../mi
 
 **Collaborative playlists.** Beside `mine`, a playlist answers `collaborative` (shared, and everyone it's shared with adds, removes and reorders its songs) and `canEdit` (the asker may: its owner, or anyone while it's collaborative); each item says `addedBy`, the display name of whoever added it, when that was neither the playlist's owner nor the asker. Each song records the account that added it (`playlist_items.added_by`); songs from before that, and those of an account since removed, have none. All three fields are optional in the shared types, as servers from before them don't send them: the apps read none as false, as `mine`, and as nobody.
 
-### Discover and requests
+### Discover and Wishlist
 
 | method and path | purpose | who |
 |---|---|---|
-| `GET /api/discover/search?q=`, `/api/discover/artists/:mbid`, `/api/discover/artists/:mbid/similar`, `/api/discover/artist-lookup?name=` | search beyond the library (Lidarr's metadata search and Deezer), an artist's page, similar artists, find an artist on MusicBrainz by name | signed in |
-| `GET /api/requests` | albums requested through Lidarr, with progress: a member's own; for an admin (and before setup, when all act as the owner) everyone's, those waiting for approval first; each saying whether it's the caller's (`mine`), on an admin's list who else asked (`askedBy`), whether it waits for approval or was declined (`approval`), and whether it arrived or was declined since the caller last looked (`unseen`) | signed in |
+| `GET /api/discover/search?q=`, `/api/discover/artists/:mbid`, `/api/discover/artists/:mbid/similar`, `/api/discover/artist-lookup?name=` | search beyond the library (MusicBrainz and Deezer, with optional library manager search for automated accounts), an artist's page, similar artists, find an artist on MusicBrainz by name | signed in |
+| `GET /api/wishlist` | the caller’s private saved albums | Save only |
+| `POST /api/wishlist`, `DELETE /api/wishlist/:mbid` | save an album with `artistName`, `albumTitle` and optional `mbid` or `releaseMbid`, or remove one by its returned ID. A stale write after permissions change is refused. No search, approval, monitoring or download | Save only |
+| `GET /api/requests` | private wishes in Save only mode. For managed lists, a member's own; for an admin (and before setup, when all act as the owner) everyone's, those waiting for approval first; each saying whether it's the caller's (`mine`), on an admin's list who else asked (`askedBy`), whether it waits for approval or was declined (`approval`), and whether it arrived or was declined since the caller last looked (`unseen`) | signed in |
 | `POST /api/requests`, `DELETE /api/requests/:mbid` | request an album (held for an admin's approval when the account asks first); take the caller's own off their list (an admin's: off everyone's) | requester |
 | `POST /api/requests/seen` | `{ mbids? }`: the caller has seen these requests' news (every one without `mbids`), 204 | signed in |
-| `POST /api/requests/:mbid/approve`, `/decline` | answer a request waiting for approval: approved, it goes to Lidarr as any request; declined, whoever asked sees it so (409 once it has gone to Lidarr) | admin |
+| `POST /api/requests/:mbid/approve`, `/decline` | answer a request waiting for approval: approval sends it to the manager and declining informs the member (409 once sent) | admin |
 
 Details in [discover-and-requests.md](discover-and-requests.md).
 
@@ -111,7 +117,8 @@ Details in [../mixes.md](../mixes.md).
 | `POST /api/auth/device`, `/api/auth/device/poll` | a TV signing in with a code: start one (`DeviceCodeStart`), then poll with its `pollToken` until it's `approved` with the TV's own session, or `expired` (rate-limited per address; [accounts-and-access.md](accounts-and-access.md#signing-in-a-tv-with-a-code)) | open |
 | `POST /api/auth/device/lookup`, `/api/auth/device/approve` | which device a code is for; approve it for the signed-in account (the web's `/link` page) | session |
 | `GET /api/auth/me`, `POST /api/auth/sign-out` | who's signed in; sign this device out | session |
-| `GET\|POST /api/accounts`, `DELETE /api/accounts/:id`, `POST /api/accounts/:id/reset` | list, create (with a setup code), remove, reset a password; create and reset refused in setup mode | admin |
+| `POST /api/accounts/me/delete` | Delete the signed-in account with its current password. Optional `expectedAccountId` guards against switching accounts in another tab. Returns 204 on success, 403 for a wrong password, 409 when an admin must arrange a successor first, or 429 after too many attempts. | session |
+| `GET\|POST /api/accounts`, `DELETE /api/accounts/:id`, `POST /api/accounts/:id/reset` | list, create (with a setup code), remove a different account or reset a password. Create and reset are refused in setup mode | admin |
 | `PATCH /api/accounts/:id` | change an account; members may change their own name only | admin, or own name |
 | `GET /api/accounts/:id/sessions`, `DELETE /api/accounts/:id/sessions/:sessionId` | an account's devices; sign one out | admin, or own account |
 
@@ -125,7 +132,7 @@ Details in [../mixes.md](../mixes.md).
 | `POST /api/settings/sources`, `PATCH\|DELETE /api/settings/sources/:id`, `PUT /api/settings/sources/order`, `POST /api/settings/sources/test` | add, change, remove, reorder and test sources | admin |
 | `POST /api/settings/sources/:id/rescan\|rematch`, `GET\|POST /api/settings/sources/:id/review`, `GET\|POST /api/settings/sources/:id/organize`, `POST …/organize/undo` | rescan, rematch, review matches, organize files and undo ([matching-and-organize.md](matching-and-organize.md)) | admin |
 | `GET /api/settings/folders`, `POST /api/settings/folders/browse`, `GET /api/settings/folders/access` | browse folders on the server or over SSH, SFTP or SMB; whether SMB is available | admin |
-| `GET\|PUT /api/settings/matching`, `/api/settings/requests` | matching settings (the AcoustID key); where requests go in Lidarr | admin |
+| `GET\|PUT /api/settings/matching`, `/api/settings/requests` | matching settings (the AcoustID key); library manager defaults for automated searches | admin |
 | `GET\|PUT /api/settings/updates`, `POST /api/settings/updates/check` | automatic updates ([updates-and-deploy.md](updates-and-deploy.md)) | admin |
 | `POST /api/settings/reachability/check` | Away from home: the server asks its own `PUBLIC_URL` over HTTPS, the way a phone would, and answers each step (address, name lookup, connection, certificate, this server answering) with what to fix; a few seconds at most, one check at a time ([https.md](https.md)) | admin |
 | `GET /api/settings/mixes`; `PUT /api/settings/mixes` | Settings → Mixes with the caller's history; changing how mixes are made | own; admin |
@@ -146,27 +153,11 @@ Anything else that isn't under `/api/`, `/stream/`, `/art/` or `/transitions/` i
 - **No cross-site changes.** Every `/api/` request other than GET, HEAD or OPTIONS must carry `X-Playarr: 1` unless it has a Bearer token (`isFromApp` in `net.ts`).
 - **Rights.** Admins change settings; each account has its own history, ListenBrainz link, favorites and playlists. Before setup, admin actions and claiming the server need the home network: a local address, no proxy in between, and the server addressed by IP or a local name (`LOCAL_HOSTNAMES` for others), against DNS rebinding.
 - **Library access.** Each account hears every source or a chosen list, enforced through a per-account view of the catalog in the catalog and search, streams, art, transitions, levels, mix maps, lyrics, metadata, favorites, playlists, mixes, radio and stats. What Discover finds is the whole server's, its links into the library the account's own ([discover-and-requests.md](discover-and-requests.md#3-already-own-it-artist-and-album-links)); a member's request list holds only the requests they asked for, an admin's everyone's.
-- **Files.** `/stream` serves only file ids the account's catalog knows, never a path from the client. Folder files must lie in their source's folder; Lidarr files, after `PATH_MAP`, in one of its target folders (unchecked when `PATH_MAP` is empty). `/transitions/:file` serves only names the transition service makes.
-- **Secrets.** The Lidarr API key and saved SSH or SMB passwords never reach the client, and a saved key or password is only sent back to the server it was saved for: the same Lidarr address; the same host, port and user for a password (else 400, "Enter the password again for the new address"). SSH and SFTP sources trust a host's key on first use and refuse another before logging in; saving the source trusts the new one, which with a saved password takes the password typed again ([sources-and-catalog.md](sources-and-catalog.md)). `/art/remote` fetches only from an allowlist of `https` hosts, on every redirect.
+- **Files.** `/stream` serves only file ids the account's catalog knows, never a path from the client. Folder files must lie in their source's folder; managed files, after `PATH_MAP`, in one of its target folders (unchecked when `PATH_MAP` is empty). `/transitions/:file` serves only names the transition service makes.
+- **Secrets.** The library manager API key and saved SSH or SMB passwords never reach the client, and a saved key or password is only sent back to the server it was saved for: the same library manager address; the same host, port and user for a password (else 400, "Enter the password again for the new address"). SSH and SFTP sources trust a host's key on first use and refuse another before logging in; saving the source trusts the new one, which with a saved password takes the password typed again ([sources-and-catalog.md](sources-and-catalog.md)). `/art/remote` fetches only from an allowlist of `https` hosts, on every redirect.
 - **Recovery.** A forgotten owner password is reset on the server host (`reset-password`), never over the network. The last password on the server can't be reset or removed.
 - **Headers.** Every answer, the web app's files, streams, art and transitions included, carries `X-Content-Type-Options: nosniff` (a browser takes the content type as given, so nothing served runs as a script it wasn't sent as) and `Content-Security-Policy: frame-ancestors 'self'` (only Playarr's own pages may show it in a frame, which is what `X-Frame-Options` did; so Playarr can't be embedded in another site's page, a dashboard's included). Only that directive so far: a full policy waits until it can be checked in a browser, as a wrong one blanks the app. A route that sets either header itself keeps its own (`securityHeaders.ts`).
 - **Request ids and logs.** Every answer carries `X-Request-Id`: the client's own when it sends a sane one (up to 64 letters, digits, `.`, `_` and `-`), otherwise a new UUID. It's the `reqId` on every log line about the request. Every 4xx (at info) and 5xx (at error, with the error and its stack) is logged with that id, the account when someone is signed in, the method, the route as registered (`/api/albums/:id`; a path no route matched by its first segment, `/api/*`), the status and how long it took; never the URL, query, body, headers or tokens (`requestLog.ts`).
 - **HTTPS.** Playarr itself speaks plain HTTP: HTTPS comes from a proxy in front of it, such as the compose stack's optional Caddy (`COMPOSE_PROFILES=https`) or `tailscale serve` ([https.md](https.md)). Settings → Away from home checks it from the server.
 
----
-
-## Lidarr endpoints Playarr uses
-
-All through `LidarrClient` (`apps/server/src/lidarr/client.ts`), with the `X-Api-Key` header, server-side only.
-
-| purpose | endpoint |
-|---|---|
-| health, version | `GET /api/v1/system/status` |
-| root folders, profiles (Settings → Requests) | `GET /api/v1/rootfolder`, `/qualityprofile`, `/metadataprofile` |
-| the library | `GET /api/v1/artist`, `/album`, `/album?albumIds=…`, `/track?artistId=`, `/trackfile?artistId=` |
-| one file with its tags (Show metadata, rematch) | `GET /api/v1/trackfile/{id}` |
-| artwork | `GET /api/v1/mediacover/{artist\|album}/{id}/{file}` |
-| Discover and requests | `GET /api/v1/search?term=`, `/album/lookup?term=lidarr:{mbid}`, `/artist/lookup?term=lidarr:{mbid}`; `POST /api/v1/album`; `PUT /api/v1/album/monitor`; `GET /api/v1/queue` |
-| commands | `POST /api/v1/command` (`AlbumSearch` after a request, `RefreshArtist` on rematch); `GET /api/v1/command/{id}` |
-
-Lidarr serves no audio: Playarr reads the files itself ([sources-and-catalog.md](sources-and-catalog.md)).
+For the server’s own outgoing requests, see [library manager integration](discover-and-requests.md#library-manager-integration).

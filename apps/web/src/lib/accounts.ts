@@ -118,7 +118,12 @@ export async function keepTokens() {
 export async function signOut() {
   const me = queryClient.getQueryData<Account>(['me']);
   await api.signOut().catch(() => {});
-  if (me) forget(me.id);
+  await clearSession(me?.id);
+}
+
+/** After a confirmed deletion the server has already ended our session and expired the browser's cookies. */
+export async function clearSession(accountId?: number) {
+  if (accountId !== undefined) forget(accountId);
   // The service worker's offline copies of API answers were this account's.
   if (typeof caches !== 'undefined') await caches.delete(API_CACHE).catch(() => false);
   queryClient.clear();

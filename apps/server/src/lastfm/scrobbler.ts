@@ -113,6 +113,8 @@ export class LastFm {
   }
 
   private save(account: number, s: Saved) {
+    // A response to a connection or scrobble can arrive after the account has been deleted.
+    if (!this.db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(account)) return;
     this.store.setAppSetting(lastFmKey(account), JSON.stringify(s));
   }
 

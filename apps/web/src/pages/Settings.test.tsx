@@ -57,7 +57,7 @@ describe('Settings on a phone', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
     expect(groups()).toEqual([
       ['This device', ['Playback', 'Appearance']],
-      ['Server', ['Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Requests', 'Updates']],
+      ['Server', ['Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Wishlist', 'Updates']],
     ]);
     expect(screen.queryByRole('navigation', { name: 'Settings' })).toBeNull();
     // Your listening isn't a setting any more.
@@ -90,7 +90,7 @@ describe('Settings on a phone', () => {
     expect(groups()).toEqual([
       ['This device', ['Playback', 'Appearance']],
       ['Your account', ['Accounts', 'Made for you']],
-      ['Server', ['Sources', 'Analysis', 'Requests', 'Updates']],
+      ['Server', ['Sources', 'Analysis', 'Wishlist', 'Updates']],
     ]);
     expect(screen.getByText('Only an admin can change these.')).toBeTruthy();
   });
@@ -109,7 +109,7 @@ describe('Settings on a wide screen', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
     expect(column()).toEqual([
       ['This device', ['Playback', 'Appearance']],
-      ['Server', ['Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Requests', 'Updates']],
+      ['Server', ['Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Wishlist', 'Updates']],
     ]);
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     expect(within(nav).getByRole('link', { name: 'Playback' }).getAttribute('aria-current')).toBe('page');
@@ -123,7 +123,7 @@ describe('Settings on a wide screen', () => {
     width(IPAD);
     const router = view('/settings');
     const nav = await screen.findByRole('navigation', { name: 'Settings' });
-    for (const name of ['Appearance', 'Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Requests', 'Updates', 'Playback']) {
+    for (const name of ['Appearance', 'Sources', 'Accounts', 'Away from home', 'Made for you', 'Analysis', 'Wishlist', 'Updates', 'Playback']) {
       fireEvent.click(within(nav).getByRole('link', { name }));
       expect(within(nav).getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
       expect(router.state.location.pathname).toBe(`/settings/${{ 'Made for you': 'mixes', 'Away from home': 'away' }[name] ?? name.toLowerCase()}`);
@@ -146,7 +146,7 @@ describe('Settings on a wide screen', () => {
     expect(column()).toEqual([
       ['This device', ['Playback', 'Appearance']],
       ['Your account', ['Accounts', 'Made for you']],
-      ['Server', ['Sources', 'Analysis', 'Requests', 'Updates']],
+      ['Server', ['Sources', 'Analysis', 'Wishlist', 'Updates']],
     ]);
     expect(within(screen.getByRole('group', { name: 'Server' })).getByText('Only an admin can change these.')).toBeTruthy();
   });

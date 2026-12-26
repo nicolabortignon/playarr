@@ -1,5 +1,6 @@
 /** Hosts Playarr will fetch artwork from on the client's behalf (checked on every redirect hop). */
 const ALLOWED_HOSTS = [/^images\.lidarr\.audio$/, /^coverartarchive\.org$/, /^(.+\.)?archive\.org$/, /^assets\.fanart\.tv$/, /^(.+\.)?dzcdn\.net$/];
+const LEGACY_CACHE = 'https://images.lidarr.audio/cache/';
 
 export function isAllowedRemote(url: URL): boolean {
   return url.protocol === 'https:' && ALLOWED_HOSTS.some((re) => re.test(url.hostname));
@@ -9,18 +10,17 @@ export function isAllowedRemote(url: URL): boolean {
 export function remoteArtUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
   try {
-    return isAllowedRemote(new URL(url)) ? `/art/remote?url=${encodeURIComponent(url)}` : undefined;
+    // Older links and cached images still work. New links go straight to the archive, even for a proxied lookup.
+    const direct = url.startsWith(`${LEGACY_CACHE}https://coverartarchive.org/`) ? url.slice(LEGACY_CACHE.length) : url;
+    return isAllowedRemote(new URL(direct)) ? `/art/remote?url=${encodeURIComponent(direct)}` : undefined;
   } catch {
     return undefined;
   }
 }
 
-/**
- * Front cover for a release group. Goes through Lidarr's image CDN, which serves Cover Art
- * Archive images in one hop instead of CAA's two redirects via archive.org mirrors.
- */
+/** The Cover Art Archive front cover for a release group, resized by the archive. */
 export function coverArtArchive(releaseGroupMbid: string, size: 250 | 500 = 250): string {
-  return `https://images.lidarr.audio/cache/https://coverartarchive.org/release-group/${releaseGroupMbid}/front-${size}`;
+  return `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-${size}`;
 }
 
 /** The most of an image Playarr takes from another server: covers are a few hundred KB, the biggest artist art a few MB. */
@@ -51,6 +51,7 @@ export async function fetchRemoteImage(url: string): Promise<{ body: Buffer; mim
     if (!isAllowedRemote(current)) throw new Error(`Host not allowed: ${current.hostname}`);
     const res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      void res.body?.cancel();
       current = new URL(res.headers.get('location')!, current);
       continue;
     }

@@ -1,7 +1,7 @@
 import PlayarrAPI
 
 extension Demo {
-  /// What's out there beyond the demo library, as a server without Lidarr answers search from MusicBrainz (with Deezer
+  /// What's out there beyond the demo library, as a server without Manager answers search from MusicBrainz (with Deezer
   /// for songs): a few of its artists' other albums and songs, one artist not in it, and Mezzanine, which is.
   static let beyond = DiscoverResults(
     artists: [
@@ -41,7 +41,7 @@ extension Demo {
         availability: Availability(state: .noneValue), artistId: 8, artistMbid: "art-2"),
     ])
 
-  /// The demo artists' discographies, as a server without Lidarr reads them from MusicBrainz: what their pages list
+  /// The demo artists' discographies, as a server without Manager reads them from MusicBrainz: what their pages list
   /// under "Not in your library" (the albums the library has in part or whole are left out there).
   static let discographies: [DiscoverArtistDetail] = [
     DiscoverArtistDetail(

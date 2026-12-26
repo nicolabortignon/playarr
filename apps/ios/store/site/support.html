@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0e0c">
+  <meta name="description" content="Connect to your Playarr server, sign in, manage downloads, delete your account and get help with the iPhone and iPad app.">
+  <link rel="canonical" href="https://tracklist.me/support">
+  <title>Playarr support for iPhone and iPad</title>
+  <link rel="icon" href="/playarr-site/assets/playarr.png">
+  <link rel="apple-touch-icon" href="/playarr-site/assets/playarr.png">
+  <link rel="stylesheet" href="/playarr-site/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap masthead">
+    <a class="brand" href="/" aria-label="Playarr home">
+      <img src="/playarr-site/assets/playarr.png" width="42" height="42" alt="">
+      <span>Playarr<span class="accent">.</span></span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/support" aria-current="page">Support</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/credits">Music credits</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="eyebrow">Playarr for iPhone and iPad</p>
+      <h1>Playarr support</h1>
+      <p class="lead">Find your server, get music playing or <a href="#contact">contact the team</a> about a problem with the app.</p>
+    </header>
+    <div class="reading">
+      <nav class="jump" aria-label="On this page">
+        <p class="eyebrow">On this page</p>
+        <a href="#connect">Connect to a server</a>
+        <a href="#connection">Connection problems</a>
+        <a href="#sign-in">Passwords and accounts</a>
+        <a href="#downloads">Offline listening</a>
+        <a href="#wishlist">Wishlist</a>
+        <a href="#account-deletion">Delete your account</a>
+        <a href="#contact">Contact support</a>
+      </nav>
+      <article>
+        <section id="connect">
+          <h2>Connect to your music</h2>
+          <p>You need the address of a Playarr server and an account on it. Ask the person who runs the server for both. If you keep your own music on a computer or NAS, follow the <a href="https://github.com/nicolabortignon/playarr#getting-started">server setup guide</a>.</p>
+          <ol>
+            <li>On <strong>Add a server</strong>, select a server on your network or enter its address and tap <strong>Connect</strong>.</li>
+            <li>Sign in with your username and password. If you received an invitation, tap <strong>I have a setup code</strong>, enter the code and choose a password.</li>
+            <li>Open <strong>Library → Albums</strong>, choose an album and tap <strong>Play</strong>.</li>
+          </ol>
+          <p>Curious how it works? Choose <strong>Try it without a server</strong> for a tour. Its sample tracks play silence. To connect to real music, open the <strong>Demo</strong> menu and tap <strong>Leave the demo</strong>.</p>
+        </section>
+        <section id="connection">
+          <h2>When the server doesn’t appear</h2>
+          <p>Check that your iPhone or iPad is on the same network as the server. To allow discovery, open the device’s <strong>Settings → Privacy &amp; Security → Local Network</strong> and turn on Playarr. You can also enter the address manually.</p>
+          <p>Open the server address in Safari on the same device. If the web player also fails to load, ask the owner to check the server and network. If it works at home but fails elsewhere, ask for the server’s public HTTPS address. Owners can follow the <a href="https://github.com/nicolabortignon/playarr/blob/main/docs/server/https.md">remote access guide</a>.</p>
+        </section>
+        <section id="sign-in">
+          <h2>Passwords and accounts</h2>
+          <p>For a forgotten password or expired invite, ask your server administrator for a new setup code. Each code works once. If you run the server and you’re locked out, see <a href="https://github.com/nicolabortignon/playarr/blob/main/docs/server/accounts-and-access.md">owner recovery instructions</a>.</p>
+          <p>To switch listeners, tap your initial and choose <strong>Account</strong>. Check that you’re using the right account and server if music or playlists seem to be missing. The administrator can check your library access in <strong>Settings → Accounts</strong>.</p>
+        </section>
+        <section id="downloads">
+          <h2>Take an album offline</h2>
+          <p>Open the album and tap <strong>Download</strong> while connected. Wait for the download to finish, then open <strong>Library → Downloads</strong>. If you’re on mobile data, check <strong>Settings → Playback → On this device → Allow downloads on mobile data</strong>.</p>
+          <p>To free up space, open <strong>Settings → Playback → On this device</strong>. Reduce <strong>Keep up to</strong> for songs cached as you listen. <strong>Remove all</strong> clears saved audio and downloads for this account on this device. Your server’s music stays in place.</p>
+        </section>
+        <section id="wishlist">
+          <h2>What happens when I save an album?</h2>
+          <p>With <strong>Save only</strong>, the album stays on your personal wishlist on the server. Other accounts can be set to send wishlist additions to a library manager for automatic searches, directly or after an admin approves them. The owner can also turn the feature off.</p>
+          <p>Online results describe albums beyond your collection. To play or download music, you need a file available to your account on the server.</p>
+        </section>
+        <section id="account-deletion">
+          <h2>Delete your account</h2>
+          <p>Check the server and username first. Deletion applies to that account on that server. The app clears this account’s files and downloads from the device you use for deletion. To clear offline copies elsewhere, use <strong>Remove all</strong> on those devices before deleting the account.</p>
+          <ol>
+            <li>Open <strong>Settings → Accounts</strong>. Under <strong>You</strong>, tap <strong>Delete my account</strong>.</li>
+            <li>Enter your current password and tap <strong>Delete my account</strong>.</li>
+            <li>Read the confirmation and choose <strong>Delete</strong>. This is permanent.</li>
+          </ol>
+          <p>The server needs an administrator who can sign in. If you’re the last one, add another trusted administrator or promote an existing account, and make sure they’ve set a password. If the option is missing, ask the server owner to update Playarr or remove your account.</p>
+          <p>Signing out leaves the account in place. See <a href="/privacy#retention">what deletion removes and what can remain</a>.</p>
+        </section>
+        <section id="contact">
+          <h2>Contact Playarr support</h2>
+          <p>For an app problem, open an issue on GitHub. Include your device model, iOS or iPadOS version, Playarr version and the steps that led to the problem. Tell us what you expected and what happened.</p>
+          <p><strong>GitHub issues are public.</strong> Leave out your server address, passwords, setup codes, private links, logs and personal details. For help with a particular account, contact the person who runs your server directly.</p>
+          <a class="button" href="https://github.com/nicolabortignon/playarr/issues">Open GitHub Issues <span aria-hidden="true">↗</span></a>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="wrap footer">
+    <small>© 2026 W1T LTD</small>
+    <nav aria-label="Footer">
+      <a href="/support#account-deletion">Delete your account</a>
+      <a href="https://github.com/nicolabortignon/playarr">GitHub</a>
+    </nav>
+  </footer>
+</body>
+</html>

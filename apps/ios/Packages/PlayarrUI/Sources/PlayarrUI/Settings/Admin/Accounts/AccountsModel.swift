@@ -33,6 +33,7 @@ public final class AccountsModel {
 
   @ObservationIgnored private let api: any APISending
   @ObservationIgnored private let signOutHere: @MainActor () async -> Void
+  @ObservationIgnored private let accountDeleted: (@MainActor () async -> Void)?
   @ObservationIgnored private let accountChanged: @MainActor (Account) -> Void
   @ObservationIgnored private let invites: InviteStore
   @ObservationIgnored private let copy: @MainActor (String) -> Void
@@ -48,12 +49,14 @@ public final class AccountsModel {
   /// the signed-in account current (ServerStore.update). `invites` keeps the setup links made here; `copy` puts text on
   /// the clipboard; `toast` says what happened.
   public init(
-    api: any APISending, signOutHere: @escaping @MainActor () async -> Void = {}, accountChanged: @escaping @MainActor (Account) -> Void = { _ in },
+    api: any APISending, signOutHere: @escaping @MainActor () async -> Void = {}, accountDeleted: (@MainActor () async -> Void)? = nil,
+    accountChanged: @escaping @MainActor (Account) -> Void = { _ in },
     invites: InviteStore = InviteStore(), copy: @escaping @MainActor (String) -> Void = { _ in },
     toast: @escaping @MainActor (String) -> Void = { _ in }
   ) {
     self.api = api
     self.signOutHere = signOutHere
+    self.accountDeleted = accountDeleted
     self.accountChanged = accountChanged
     self.invites = invites
     self.copy = copy
@@ -172,16 +175,38 @@ public final class AccountsModel {
       verb: "Make a new link")
   }
 
-  /// The server keeps at least one admin.
-  public func canRemove(_ account: Account) -> Bool {
-    account.role != .admin || (accounts ?? []).filter { $0.role == .admin }.count > 1
+  /// A demo has no server account to delete.
+  var hasServerAccount: Bool { accountDeleted != nil }
+
+  /// An invitation alone leaves nobody able to manage the server.
+  var needsAnotherAdmin: Bool {
+    guard let me, me.role == .admin, let accounts else { return false }
+    return !accounts.contains { $0.id != me.id && $0.role == .admin && $0.hasPassword }
   }
 
-  /// After the question. Removing yourself signs you out here.
+  func deleteMyAccount(password: String) async -> Bool {
+    guard let me, let accountDeleted, !busy, !password.isEmpty, !needsAnotherAdmin else { return false }
+    return await act {
+      do {
+        _ = try await api.send(API.Accounts.deleteMine(password: password))
+      } catch APIError.server(404, _) {
+        throw APIError.server(status: 404, message: "Ask an admin to update this server in Settings → Updates, then try again.")
+      }
+      invites.forget(me.id)
+      await accountDeleted()
+    }
+  }
+
+  /// The signed-in account uses its own password-confirmed action.
+  public func canRemove(_ account: Account) -> Bool {
+    account.id != me?.id && (account.role != .admin || (accounts ?? []).filter { $0.role == .admin }.count > 1)
+  }
+
+  /// After the question, for another account only.
   public func remove(_ account: Account) async {
+    guard canRemove(account) else { return }
     let removed = await act { listed(try await api.send(API.Accounts.delete(id: account.id))) }
     if removed { invites.forget(account.id) }
-    if removed, account.id == me?.id { await signOutHere() }
   }
 
   /// Signing a device out: it can sign in again, but only with the password (AccountsPanel.tsx).
@@ -214,7 +239,7 @@ public final class AccountsModel {
     return LossQuestion(title: "Remove \(account.name)?", message: message, verb: "Remove")
   }
 
-  /// "sam · member · can request albums · Creative Commons · Playback locked". Whether it's set up is its own line
+  /// "sam · member · automatic searches · Creative Commons · Playback locked". Whether it's set up is its own line
   /// (`invitedLine`).
   public func summary(_ account: Account) -> String {
     let names = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -227,8 +252,9 @@ public final class AccountsModel {
     let locked = AccountFormModel.deviceSettings.filter { account.locked?.contains($0.setting) == true }.map(\.label)
     let requests: String? =
       switch AccountFormModel.access(account) {
-      case .on: "can request albums"
-      case .ask: "requests need approval"
+      case .on: "automatic searches"
+      case .ask: "searches need approval"
+      case .wishlist: "wishlist only"
       default: nil
       }
     return [

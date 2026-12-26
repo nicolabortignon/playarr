@@ -33,3 +33,6 @@ xcuserdata/
 
 # The latest screenshots of each device's main views (pnpm ios:screens)
 /screenshots/
+
+# Local Creative Commons listening library and transfer archive for App Review
+/review-media/

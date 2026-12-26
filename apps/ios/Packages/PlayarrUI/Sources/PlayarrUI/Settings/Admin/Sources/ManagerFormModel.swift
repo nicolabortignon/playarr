@@ -2,9 +2,9 @@ import Foundation
 import Observation
 import PlayarrAPI
 
-/// Settings → Sources → Add or edit Lidarr: name, URL, API key (kept unless replaced), Test, Save (LidarrForm).
+/// Settings → Sources → Add or edit Manager: name, URL, API key (kept unless replaced), Test, Save (ManagerForm).
 @MainActor @Observable
-public final class LidarrFormModel {
+public final class ManagerFormModel {
   public enum TestState: Equatable {
     case idle, running
     case done(SourceTestResult)
@@ -26,7 +26,7 @@ public final class LidarrFormModel {
   public init(source: SourceInfo?, api: any APISending) {
     self.source = source
     self.api = api
-    name = source?.name ?? "Lidarr"
+    name = source?.name ?? "Library manager"
     url = source?.settings?.url ?? ""
     replacingKey = !(source?.secrets.contains("apiKey") ?? false)
     enabled = source?.enabled ?? true
@@ -41,10 +41,10 @@ public final class LidarrFormModel {
 
   public var canTest: Bool { test != .running && !url.isEmpty }
 
-  /// "Connected to Lidarr 2.9.6", or why not.
+  /// "Connected to the library manager 2.9.6", or why not.
   public var testText: String? {
     guard case .done(let result) = test else { return nil }
-    return result.ok ? "Connected to Lidarr \(result.version ?? "")" : (result.error ?? "")
+    return result.ok ? "Connected to the library manager \(result.version ?? "")" : (result.error ?? "")
   }
 
   public func runTest() async {
@@ -67,7 +67,7 @@ public final class LidarrFormModel {
       if let source {
         _ = try await api.send(API.Settings.updateSource(id: source.id, SourceInput(name: name, enabled: enabled, settings: settings)))
       } else {
-        _ = try await api.send(API.Settings.addSource(SourceInput(kind: .lidarr, name: name, enabled: enabled, settings: settings)))
+        _ = try await api.send(API.Settings.addSource(SourceInput(kind: .manager, name: name, enabled: enabled, settings: settings)))
       }
       return true
     } catch {

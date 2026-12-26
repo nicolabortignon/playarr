@@ -26,7 +26,7 @@ public enum Route: Hashable, Sendable, Codable {
   case discoverArtist(mbid: String, album: String?)
   /// Only a name is known: look it up on MusicBrainz, then show what it leads to (phase 8).
   case findArtist(name: String, album: String?)
-  /// The albums asked of Lidarr (phase 8).
+  /// The albums asked of Manager (phase 8).
   case requests
 
   /// The page at a web path ("/albums/70", "/albums?sort=added"), as "Playing from" links carry; nil if none.

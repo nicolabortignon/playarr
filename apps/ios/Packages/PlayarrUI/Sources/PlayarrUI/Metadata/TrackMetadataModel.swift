@@ -2,7 +2,7 @@ import Observation
 import PlayarrAPI
 
 /// Show metadata: everything Playarr knows about a song and where each file of it is; admins can match a file
-/// again on MusicBrainz, or ask Lidarr to refresh it (TrackMetadataDialog.tsx, useTrackMetadata, useRematchFile).
+/// again on MusicBrainz, or ask Manager to refresh it (TrackMetadataDialog.tsx, useTrackMetadata, useRematchFile).
 @MainActor @Observable
 public final class TrackMetadataModel {
   /// What a "Match again" said, under its button.
@@ -65,8 +65,8 @@ public final class TrackMetadataModel {
       // Everything showing songs may change.
       invalidate(CacheFamily.allCases)
       switch result {
-      case .lidarr(let lidarr):
-        outcomes[copy.fileId] = Outcome(text: lidarr.message, isError: false)
+      case .manager(let manager):
+        outcomes[copy.fileId] = Outcome(text: manager.message, isError: false)
       case .folder(let folder):
         let text = MetadataFormat.outcome(folder.state)
         // A match can give the song its real MusicBrainz id, and with it another place in the catalog: follow it

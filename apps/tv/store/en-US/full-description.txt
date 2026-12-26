@@ -1,6 +1,6 @@
 Playarr plays the music on your own server on your TV: the albums you own, kept on your computer or NAS, from the sofa with the remote.
 
-Playarr is a free, open-source music server that you run yourself, at home or on a machine you rent. It reads the music folders you give it and, if you use Lidarr, the library Lidarr manages. This app is its player for Android TV. You need a Playarr server to use it: set one up from github.com/nicolabortignon/playarr, or ask someone who runs one for an account.
+Playarr is a free, open-source music server that you run yourself, at home or on a machine you rent. It reads your music folders and can also sync with a library manager. This app is its player for Android TV. You need a Playarr server to use it: set one up from github.com/nicolabortignon/playarr, or ask someone who runs one for an account.
 
 SIGN IN FROM THE SOFA
 • The TV finds Playarr servers on your home network, or you type the address with the remote
@@ -19,7 +19,7 @@ TEN FEET AWAY
 • Search, artists, albums, favorites and playlists, all with the remote
 • Now Playing with the cover large, and an art mode that keeps an OLED screen safe when it's left up
 • On a Philips TV, the Ambilight can take the colors of the cover playing (off unless you turn it on)
-• Where the server's owner allows it, discover music and ask for an album to be added to the server's Lidarr library
+• Discover music and add albums to your wishlist. Depending on your account, Playarr saves them on the server or sends them to your library manager for a search, sometimes after admin approval.
 
 NOTHING ELSE
 Playarr talks only to the servers you add (and, for the Ambilight, to the TV itself). No ads, no tracking, no account with us.

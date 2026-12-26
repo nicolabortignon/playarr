@@ -9,7 +9,7 @@ import { SectionHeader, SHELF_CARD, Shelf } from '../components/Section';
 import { ListRow } from '../components/SongRow';
 import { EmptyState, InlineError, SongRowsSkeleton } from '../components/States';
 import { TrackList } from '../components/TrackList';
-import { activeRequestCount, useArtists, useDiscover, useHasLidarr, useMe, usePlaylists, useRequests, useRequestsEnabled, useSearch } from '../lib/queries';
+import { activeRequestCount, useArtists, useDiscover, useMe, usePlaylists, useRequests, useSearch, useWishlist } from '../lib/queries';
 import { clearSearches, forgetSearch, recordSearch, restoreSearches, SETTLED_MS, useRecents } from '../lib/recentSearches';
 import { toastWithUndo } from '../lib/toast';
 import { useDebounced } from '../lib/useDebounced';
@@ -38,7 +38,7 @@ export function SearchPage() {
   const want = fold(deferred);
   const playlistHits = want ? (playlists ?? []).filter((p) => fold(p.name).includes(want)).slice(0, 8) : [];
 
-  // Beyond the library (Lidarr, else MusicBrainz, and Deezer for songs), asked once typing pauses.
+  // Search beyond the library once typing pauses.
   const beyondQuery = useDebounced(deferred, 450);
   const beyond = useDiscover(beyondQuery);
   const hits = beyondHits(beyond.data);
@@ -228,7 +228,7 @@ export function SearchPage() {
           </div>
         )}
 
-        {/* Beyond the library, with or without Lidarr, whenever there's something there (or on its way). */}
+        {/* Beyond the library, whenever there's something there (or on its way). */}
         {!nothingBeyond && (
           <Beyond
             hits={hits}
@@ -243,11 +243,7 @@ export function SearchPage() {
   );
 }
 
-/**
- * Music that isn't in the library: Lidarr's search, else MusicBrainz's, with Deezer for songs. Marked as not in your
- * library; Request shows where requesting is possible (RequestButton decides), and nothing in its place otherwise.
- * Plan 6 §7 would offer "Ask {owner}" instead, which waits on requests that remember who asked (plan 4 §4).
- */
+/** Music beyond the library, with the sources and wishlist behavior for this account. */
 function Beyond({
   hits: { albums, artists, tracks },
   fetching,
@@ -263,22 +259,20 @@ function Beyond({
   /** It follows "Here's what's out there:" straight on, rather than results of the library's own. */
   continues: boolean;
 }) {
-  const hasLidarr = useHasLidarr();
-  const requestsOn = useRequestsEnabled();
+  const { enabled: requestsOn, health, saveOnly, description } = useWishlist();
+  const hasManager = !!health?.manager && !saveOnly;
   return (
     <section aria-label="Not in your library" className={continues ? 'mt-2' : 'mt-16 border-t border-line pt-10'}>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="mb-1 type-kicker text-muted">{hasLidarr ? 'Lidarr · MusicBrainz · Deezer' : 'MusicBrainz · Deezer'}</div>
+          <div className="mb-1 type-kicker text-muted">{hasManager ? 'Library manager · MusicBrainz · Deezer' : 'MusicBrainz · Deezer'}</div>
           <h2 className="flex items-center gap-3 font-display text-3xl leading-none text-paper md:text-4xl">
             Not in your library
             {fetching && <span className="size-2 animate-pulse rounded-full bg-accent" aria-label="Searching" />}
           </h2>
         </div>
         <p className="max-w-sm type-small text-muted">
-          {requestsOn
-            ? 'Request an album and Lidarr will search your indexers for it. It lands in your library when it’s ready.'
-            : 'Music from MusicBrainz and Deezer that isn’t in your library yet.'}
+          {requestsOn ? description : 'Music beyond your library, including results from MusicBrainz and Deezer.'}
         </p>
       </div>
 
@@ -292,7 +286,7 @@ function Beyond({
         <div className="space-y-12">
           {tracks.length > 0 && (
             <div>
-              <SectionHeader title="Songs" kicker={requestsOn ? 'Request the album it’s on' : undefined} />
+              <SectionHeader title="Songs" kicker={requestsOn ? 'Add the album to your wishlist' : undefined} />
               <ol className="-mx-3 max-w-4xl">
                 {tracks.slice(0, 8).map((t) => (
                   <DiscoverTrackRow key={t.id} track={t} />

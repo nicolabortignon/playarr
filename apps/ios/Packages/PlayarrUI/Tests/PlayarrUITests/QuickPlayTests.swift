@@ -29,8 +29,8 @@ import Testing
     await #expect(throws: QuickPlay.Failure.signedOut) { try await QuickPlay(session: nil).feelingLucky() }
     await #expect(throws: QuickPlay.Failure.nothingPlaying) { try await QuickPlay(session: demoSession(api: api)).startRadio() }
     await #expect(throws: QuickPlay.Failure.emptyLibrary) { try await QuickPlay(session: demoSession(api: api)).feelingLucky() }
-    api.fail(.post, "/api/lucky", status: 500, "Lidarr is down")
-    await #expect(throws: QuickPlay.Failure.server("Lidarr is down")) { try await QuickPlay(session: demoSession(api: api)).feelingLucky() }
+    api.fail(.post, "/api/lucky", status: 500, "Manager is down")
+    await #expect(throws: QuickPlay.Failure.server("Manager is down")) { try await QuickPlay(session: demoSession(api: api)).feelingLucky() }
   }
 
   @Test func feelsLuckyAndStartsARadio() async throws {

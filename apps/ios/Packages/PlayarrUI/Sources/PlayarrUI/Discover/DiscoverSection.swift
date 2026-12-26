@@ -2,8 +2,8 @@ import PlayarrAPI
 import SwiftUI
 
 /// Search's "Not in your library" (Search.tsx `Beyond`; docs/design.md, "Patterns"): songs, albums and artists from
-/// Lidarr, else MusicBrainz, with Deezer for songs, under the library's results whenever there's anything there (or
-/// on its way), with or without Lidarr. Request shows only where requesting is possible (`RequestButton` decides).
+/// Manager, else MusicBrainz, with Deezer for songs, under the library's results whenever there's anything there (or
+/// on its way), with or without Manager. Request shows only where requesting is possible (`RequestButton` decides).
 /// Search owns the model and tells it what's typed, so it knows when nothing is out there either.
 struct DiscoverSection: View {
   let query: String
@@ -29,21 +29,22 @@ struct DiscoverSection: View {
 
 /// What the section beyond the library says, and when it's there.
 @MainActor enum BeyondLibrary {
-  /// Where it's from: "Lidarr · MusicBrainz · Deezer", or without Lidarr "MusicBrainz · Deezer".
+  /// Where it's from: "Library manager · MusicBrainz · Deezer", or without Manager "MusicBrainz · Deezer".
   static func kicker(_ gate: RequestGate) -> String {
-    gate.hasLidarr ? "Lidarr · MusicBrainz · Deezer" : "MusicBrainz · Deezer"
+    gate.hasManager ? "Library manager · MusicBrainz · Deezer" : "MusicBrainz · Deezer"
   }
 
   /// The line beside the title: what Request does where it shows, else what this is.
   static func explanation(_ gate: RequestGate) -> String {
-    gate.allowsRequests
-      ? "Request an album and Lidarr will search your indexers for it. It lands in your library when it’s ready."
-      : "Music from MusicBrainz and Deezer that isn’t in your library yet."
+    guard gate.allowsRequests else { return "Music from MusicBrainz and Deezer that isn’t in your library yet." }
+    if gate.wishlistOnly { return "Save albums for later in your wishlist." }
+    if gate.asksFirst { return "The library manager searches for albums on your wishlist after an admin approves them." }
+    return "Your library manager automatically searches for albums you add to your wishlist."
   }
 
   /// Over the songs, where they have Request buttons.
   static func songsKicker(_ gate: RequestGate) -> String? {
-    gate.allowsRequests ? "Request the album it’s on" : nil
+    gate.allowsRequests ? "Add the song’s album to your wishlist" : nil
   }
 
   /// There while what's typed (two letters or more) is asked about and once anything is found; not once the answer for

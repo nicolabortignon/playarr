@@ -7,7 +7,7 @@ extension Demo {
   static let invited = ListedAccount(
     id: 3, username: "jo", name: "Jo", role: .member, canRequest: true, sources: nil, hasPassword: false, plays: 0, playlists: 0)
 
-  /// The demo's music on the server's disk, and Lidarr: what Settings → Sources lists.
+  /// The demo's music on the server's disk, and Manager: what Settings → Sources lists.
   static let sources = SourcesResponse(
     sources: [
       SourceInfo(
@@ -15,7 +15,7 @@ extension Demo {
         lastSyncAt: when, syncing: false, songs: 8, albums: 3, albumsComplete: 2, albumsIncomplete: 1, albumsUnknown: 0,
         songsComplete: 5, songsIncomplete: 3, songsUnknown: 0, matched: 8, review: 0, ignored: 0, matching: 0, writable: true),
       SourceInfo(
-        id: 2, kind: .lidarr, name: "Lidarr", position: 1, enabled: true, settings: .init(url: "http://192.168.1.10:8686"),
+        id: 2, kind: .manager, name: "Library manager", position: 1, enabled: true, settings: .init(url: "http://192.168.1.10:8686"),
         secrets: ["apiKey"], lastSyncAt: when, syncing: false, songs: 0, albums: 0, albumsComplete: 0, albumsIncomplete: 0,
         albumsUnknown: 0, songsComplete: 0, songsIncomplete: 0, songsUnknown: 0, matched: 0, review: 0, ignored: 0, matching: 0),
     ],
@@ -70,7 +70,7 @@ extension Demo {
       (
         .get, "/api/settings/requests",
         RequestSettingsInfo(
-          enabled: true, searchOnAdd: true, rootFolderPath: "/music", qualityProfileId: 1, metadataProfileId: 1, lidarr: true,
+          enabled: true, searchOnAdd: true, rootFolderPath: "/music", qualityProfileId: 1, metadataProfileId: 1, manager: true,
           options: .init(
             rootFolders: [.init(path: "/music", freeSpace: 1_200_000_000_000)],
             qualityProfiles: [.init(id: 1, name: "Lossless"), .init(id: 2, name: "Any")],

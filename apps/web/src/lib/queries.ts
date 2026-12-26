@@ -285,19 +285,33 @@ export function useSeeRequests(requests: AlbumRequest[] | undefined): ReadonlySe
   return fresh;
 }
 
+/** A save-only wishlist never sends the album to the library manager, even when it is connected. */
+export function useWishlist() {
+  const { data: health, isPending: loadingHealth } = useHealth();
+  const { data: me, isPending: loadingMe } = useMe();
+  const saveOnly = !!health?.wishlistOnly || me?.requestAccess === 'wishlist';
+  const description = saveOnly
+    ? 'Playarr saves albums on this server without starting a search or asking for approval.'
+    : me?.requestAccess === 'ask'
+      ? 'An admin must approve each addition before the library manager can search for it.'
+      : 'Adding an album sends it to the library manager, which may search for it now or on its own schedule.';
+  return { health, me, pending: loadingHealth || loadingMe, enabled: health?.requests === true, saveOnly, description };
+}
+
 export function useRequestAlbum() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (ref: AlbumRef) => api.requestAlbum(ref),
+    // Capture the action at button press. A queued save must keep using the private endpoint.
+    mutationFn: ({ ref, saveOnly }: { ref: AlbumRef; saveOnly: boolean }) => saveOnly ? api.saveWish(ref) : api.requestAlbum(ref),
     onSuccess: (req) => {
-      toast(
-        req.approval === 'waiting'
-          ? `Requested “${req.title}”. It goes to Lidarr once an admin approves it`
-          : req.availability.state === 'searching'
-            ? `Requested “${req.title}”. Lidarr is searching for it`
-            : `Requested “${req.title}”. Lidarr will search for it on its schedule`,
-      );
+      const added = `Added “${req.title}” to your wishlist`;
+      if (req.wishlistOnly) toast(added);
+      else if (req.approval === 'waiting') toast(`${added}. Waiting for admin approval`);
+      else if (req.availability.state === 'searching') toast(`${added}. The library manager is searching for it`);
+      else toast(`${added}. Sent to the library manager`);
       void client.invalidateQueries({ queryKey: ['requests'] });
+      // A private save only changes the list. Don’t repeat the discovery search.
+      if (req.wishlistOnly) return;
       void client.invalidateQueries({ queryKey: ['discover'] });
       void client.invalidateQueries({ queryKey: ['discover-artist'] });
       void client.invalidateQueries({ queryKey: ['recommendations'] });
@@ -306,7 +320,7 @@ export function useRequestAlbum() {
   });
 }
 
-/** An admin's answer to a request waiting for approval: yes sends it to Lidarr, no tells whoever asked. */
+/** An admin's answer to a request waiting for approval: yes sends it to the library manager, no tells whoever asked. */
 export function useAnswerRequest() {
   const client = useQueryClient();
   return useMutation({
@@ -316,8 +330,8 @@ export function useAnswerRequest() {
         !yes
           ? `Declined “${req.title}”`
           : req.availability.state === 'searching'
-            ? `Approved “${req.title}”. Lidarr is searching for it`
-            : `Approved “${req.title}”. Lidarr will search for it on its schedule`,
+            ? `Approved “${req.title}”. The library manager is searching for it`
+            : `Approved “${req.title}”. Sent to the library manager`,
       );
       void client.invalidateQueries({ queryKey: ['requests'] });
       if (yes) {
@@ -586,13 +600,7 @@ export const useFolderListing = (req: FolderBrowseRequest, enabled = true) =>
 /** Which folder locations this server can reach: SMB shares need rclone on the server. */
 export const useFolderAccess = () => useQuery({ queryKey: ['folder-access'], queryFn: api.folderAccess, staleTime: 5 * 60_000 });
 
-/** False once we know there's no Lidarr source: requests and Discover are hidden then. */
-export function useHasLidarr() {
-  const { data } = useHealth();
-  return data === undefined || data.lidarr !== undefined;
-}
-
-/** False once we know requests are off in Settings (or there's no Lidarr): Request buttons are hidden then. */
+/** The server decides whether this account can add albums, including save-only access. */
 export function useRequestsEnabled() {
   const { data } = useHealth();
   return data === undefined || data.requests;
@@ -784,7 +792,7 @@ export const useTrackMetadata = (id: number | null) =>
 
 /**
  * Show metadata → Match again: a folder file is matched on MusicBrainz again (and the library rebuilt);
- * a Lidarr file's artist is refreshed in Lidarr. Everything showing songs may change, so refresh it all.
+ * a managed file's artist is refreshed in the library manager. Everything showing songs may change, so refresh it all.
  */
 export function useRematchFile() {
   const client = useQueryClient();

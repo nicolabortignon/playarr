@@ -1,8 +1,8 @@
-import { ArrowDownToLine, Binoculars, Disc3, Heart, House, LibraryBig, List, MicVocal, Plus, Search, Settings, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bookmark, Disc3, Heart, House, LibraryBig, List, MicVocal, Plus, Search, Settings, Sparkles, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { cn } from '../lib/cn';
-import { requestNewsCount, usePlaylists, useRequestNews, useRequests } from '../lib/queries';
+import { requestNewsCount, useHealth, usePlaylists, useRequestNews, useRequests } from '../lib/queries';
 import { useUI } from '../lib/ui';
 import { IconButton } from './Button';
 
@@ -46,16 +46,17 @@ export function activeLink(pathname: string, links: NavItem[] = LINKS): NavItem 
 }
 
 /**
- * The desktop sidebar: the wordmark, the links, Requests while there are some, and your playlists, all in one column
+ * The desktop sidebar: the wordmark, the links, the wishlist when available, and your playlists, all in one column
  * that scrolls, with Settings kept at the foot. As soon as the playlists scroll, the links fold up to the one you're on, held at the
  * top, so the playlists get the room; back at the top, they all open again.
  */
 export function Sidebar() {
   const { data: requests } = useRequests();
+  const { data: health } = useHealth();
   const news = requestNewsCount(requests);
   const { pathname } = useLocation();
   const current = activeLink(pathname);
-  const onRequests = pathname === '/requests' || pathname.startsWith('/requests/');
+  const onRequests = pathname === '/wishlist' || pathname.startsWith('/wishlist/');
   const nav = useRef<HTMLElement>(null);
   // While folded: the room left under the playlists so the column still scrolls (see onScroll).
   const [spare, setSpare] = useState<number>();
@@ -90,12 +91,12 @@ export function Sidebar() {
               <SidebarLink item={item} />
             </Fold>
           ))}
-          {(requests?.length ?? 0) > 0 && (
+          {(health?.requests || !!requests?.length) && (
             <Fold open={!folded || onRequests}>
-              <NavLink to="/requests" className={({ isActive }) => cn(placeLink(isActive), !folded && 'mt-4')}>
+              <NavLink to="/wishlist" className={({ isActive }) => cn(placeLink(isActive), !folded && 'mt-4')}>
                 {({ isActive }) => (
                   <>
-                    <PlaceLabel icon={Binoculars} label="Requests" current={isActive} />
+                    <PlaceLabel icon={Bookmark} label="Wishlist" current={isActive} />
                     <NewsBadge count={news} className="ml-auto" />
                   </>
                 )}

@@ -38,7 +38,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The file "Match again" acts on for the whole song: a folder file Playarr matches itself (the one that
- * plays, if it's one), else a Lidarr file (refreshed in Lidarr).
+ * plays, if it's one), else a Manager file (refreshed in Manager).
  */
 export function primaryCopy(copies: TrackCopyMetadata[]): TrackCopyMetadata | undefined {
   const folder = copies.filter((c) => c.source.kind === 'folder');
@@ -156,18 +156,18 @@ const REMATCH_OUTCOME: Record<string, string> = {
 
 /**
  * Match this file on MusicBrainz again. Folder files are matched by Playarr (the whole album they're in);
- * Lidarr's files get their metadata from Lidarr, which is asked to refresh the artist.
+ * Manager's files get their metadata from Manager, which is asked to refresh the artist.
  */
 function RematchButton({ copy: c }: { copy: TrackCopyMetadata }) {
   const rematch = useRematchFile();
   const showMetadata = useUI((s) => s.showMetadata);
   const [outcome, setOutcome] = useState<{ text: string; error?: boolean } | null>(null);
-  const lidarr = c.source.kind === 'lidarr';
+  const manager = c.source.kind === 'manager';
   const run = () => {
     setOutcome(null);
     rematch.mutate(c.fileId, {
       onSuccess: (result) => {
-        if (result.kind === 'lidarr') return setOutcome({ text: result.message });
+        if (result.kind === 'manager') return setOutcome({ text: result.message });
         const text = REMATCH_OUTCOME[result.state] ?? 'Done.';
         // A match can give the song its real MusicBrainz id, and with it another place in the catalog: follow
         // it there (this view reloads, so the outcome goes to a toast).
@@ -183,10 +183,10 @@ function RematchButton({ copy: c }: { copy: TrackCopyMetadata }) {
   };
   return (
     <div className="mt-3 space-y-2">
-      <Button size="small" icon={lidarr ? <RefreshCw /> : <ScanSearch />} onClick={run} pending={rematch.isPending} pendingLabel={lidarr ? 'Asking Lidarr…' : 'Matching…'}>
-        {lidarr ? 'Refresh in Lidarr' : 'Match again on MusicBrainz'}
+      <Button size="small" icon={manager ? <RefreshCw /> : <ScanSearch />} onClick={run} pending={rematch.isPending} pendingLabel={manager ? 'Refreshing…' : 'Matching…'}>
+        {manager ? 'Refresh in library manager' : 'Match again on MusicBrainz'}
       </Button>
-      {!lidarr && <SlowLookup active={rematch.isPending} what="this album" />}
+      {!manager && <SlowLookup active={rematch.isPending} what="this album" />}
       {outcome?.error ? (
         <InlineError error={outcome.text} />
       ) : (

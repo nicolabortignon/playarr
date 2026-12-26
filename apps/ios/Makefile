@@ -155,7 +155,7 @@ release: $(if $(DRY_RUN),,test)
 	$(MAKE) release-submit
 
 release-submit: project
-	$(NODE) scripts/release.mjs release $(VERSION) $(if $(DRY_RUN),--dry-run)
+	$(NODE) --env-file-if-exists=../../.env.review scripts/release.mjs release $(VERSION) $(if $(DRY_RUN),--dry-run)
 
 clean:
 	rm -rf build Playarr.xcodeproj Packages/*/.build

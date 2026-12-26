@@ -11,7 +11,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderSidebar(path: string, requests: AlbumRequest[] = [], element = <Sidebar />) {
+function renderSidebar(path: string, requests: AlbumRequest[] = [], element = <Sidebar />, enabled = false) {
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: enabled, media: { source: 'local', ok: true } });
   vi.spyOn(api, 'requests').mockResolvedValue(requests);
   vi.spyOn(api, 'playlists').mockResolvedValue([{ id: 1, name: 'Late night', cover: { pending: false } } as PlaylistSummary]);
   const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [path] });
@@ -39,11 +40,16 @@ const NEWS = [
   request('on-its-way', { mine: false }),
 ];
 
-describe('the badge on Requests', () => {
+describe('Wishlist navigation', () => {
+  it('links to an enabled wishlist before the first save', async () => {
+    renderSidebar('/albums', [], <Sidebar />, true);
+    expect((await screen.findByRole('link', { name: 'Wishlist' })).getAttribute('href')).toBe('/wishlist');
+  });
+
   it('counts what arrived since the last look and what waits for an admin’s answer, in the sidebar', async () => {
     renderSidebar('/albums', NEWS);
-    const link = await screen.findByRole('link', { name: 'Requests 2 new' });
-    expect(link.getAttribute('href')).toBe('/requests');
+    const link = await screen.findByRole('link', { name: 'Wishlist 2 new' });
+    expect(link.getAttribute('href')).toBe('/wishlist');
   });
 
   it('is on the phone’s Library tab, where Requests are', async () => {
@@ -53,7 +59,7 @@ describe('the badge on Requests', () => {
 
   it('shows nothing when nothing is news, though requests are on their way', async () => {
     renderSidebar('/albums', [request('on-its-way', { mine: true, unseen: false })]);
-    expect(await screen.findByRole('link', { name: 'Requests' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Wishlist' })).toBeTruthy();
   });
 });
 

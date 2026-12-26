@@ -103,6 +103,7 @@ public class ApiClient(
       .header("Accept", "application/json")
       // The server's guard against other sites; Bearer requests are exempt, but it costs nothing.
       .header("X-Playarr", "1")
+      .header("X-Playarr-API", "2")
     token?.let { builder.header("Authorization", "Bearer $it") }
     val body = endpoint.body?.toString()?.toRequestBody(JSON)
     builder.method(endpoint.method.name, body ?: if (endpoint.method == HttpMethod.GET || endpoint.method == HttpMethod.DELETE) null else ByteArray(0).toRequestBody(null))

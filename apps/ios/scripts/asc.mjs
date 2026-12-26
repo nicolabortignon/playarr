@@ -87,6 +87,10 @@ export async function asc(method, path, body, { orNull = false } = {}) {
     if (res instanceof Error) throw new Error(`${method} ${path}: no answer from App Store Connect (${res.cause?.code ?? res.message})`);
     if (orNull && res.status === 404) return null;
     const json = res.status === 204 ? null : await res.json().catch(() => null);
+    // An attribute validation error can echo the private review notes or a password.
+    if (!res.ok && body?.data?.type === 'appStoreReviewDetails') {
+      throw new Error(`App Store Connect refused the private review details (HTTP ${res.status}). Check the demo accounts, contact and notes.`);
+    }
     if (!res.ok) throw Object.assign(new Error(`${method} ${path}: ${explain(res.status, json)}`), { status: res.status });
     return json;
   }

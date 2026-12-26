@@ -1,30 +1,30 @@
-Playarr is the player for Playarr, a free, open-source music server that people run themselves (https://github.com/nicolabortignon/playarr). The app has no music of its own and no sign-up: you connect to a server and sign in with an account its owner created.
+Playarr is a free iPhone and iPad music player for people who keep music on their own server. There are no purchases or subscriptions. The server owner adds physical music folders, creates accounts and decides which sources each listener can play.
 
-HOW TO SIGN IN
-1. Open Playarr. On "Add a server", type this address in "Server address" and tap Connect:
-   {{REVIEW_SERVER_URL}}
-2. On "Sign in to …", use the demo account in the Sign-In Information fields (username {{REVIEW_USERNAME}}).
+SIGN IN
+On Add a server, enter {{REVIEW_SERVER_URL}} in Server address and tap Connect. Use the member credentials in Sign-In Information (username {{REVIEW_USERNAME}}). No personal NAS, local network permission or setup code is needed to connect to this server.
 
-WITHOUT THE SERVER
-If the server can't be reached, "Try it without a server" on "Add a server" opens a made-up library kept on the device. It has every screen, but its songs play silence. "Leave the demo", in the Demo button's menu, goes back.
+Use the same server for administration.
+Administrator username — {{REVIEW_ADMIN_USERNAME}}
+Administrator password — {{REVIEW_ADMIN_PASSWORD}}
+Open Settings → Sources to inspect the music folder and Settings → Accounts to review permissions. For a deletion test, create an additional member, complete setup for it, then go to Settings → Accounts → You → Delete my account and confirm its password.
 
-THE DEMO ACCOUNT
-It is on the developer's own Playarr server. It sees only a folder of Creative Commons albums (CC BY), so everything it plays may be shared. It is a regular member: no admin settings and no requests.
+MUSIC AND WISHLIST
+The review server plays Creative Commons Attribution 4.0 recordings from a dedicated physical folder. Search for Chris Zabriskie or Josh Woodward to find these recordings and look up their albums online. Online search also finds album and artist information beyond the folder. A search result alone does not make music available for playback. The credits and licenses are at https://tracklist.me/credits.
+
+Choose an album outside the library, tap Add to wishlist, open Wishlist, then remove the album. Both accounts use Save only. This records a personal wish without starting a search for files or downloading music.
+
+Server owners can also configure an external library manager to monitor and search for wishlist albums, automatically or after admin approval. The review server has no automated acquisition service connected. Offline downloads copy playable files from the selected Playarr server.
 
 WHAT TO TRY
-- Library: open an album and play it (gapless, at an even volume).
-- Tap the mini player for Now Playing: lyrics where the song has them, the sleep timer, the queue.
-- On iPhone, turn the phone sideways with Now Playing open: the cover beside the queue, as a tracklist.
-- On iPad: the sidebar, and the queue or lyrics in a column beside the page.
-- The account button → Settings → Playback: crossfade or DJ mix.
-- On an album's page, tap Download, then turn on Airplane Mode and play it.
-- Lock the device: the Lock Screen controls keep working.
+• Play the first song on Shot Down, tap the mini player and open Lyrics. Download the single, then listen offline.
+• Play Cylinders in order for gapless playback. Lock the phone and try the playback controls.
+• In Settings → Playback, turn on DJ mix and queue individual songs from Neon Nights. Albums played in order retain their original transitions.
+• Try “Play Cylinders on Playarr” with Siri. Add the Now Playing widget or Feeling lucky control. In CarPlay, open Library or Downloads.
+• On iPad try the sidebar and queue. On iPhone rotate Now Playing to landscape.
 
-FEATURES THE DEMO ACCOUNT DOESN'T SEE
-- Admin settings (sources, accounts, analysis, updates) appear only for a server's owner and the admins they name.
-- Requests: a server's owner can connect it to Lidarr, their own library manager, and let chosen accounts ask for an album to be added to that library. The owner turns this on for the server and for each account; the demo account can't request, so no request buttons appear. The app only sends the request to the user's own server; it doesn't download, sell or stream music from any other service.
+“Try it without a server” opens an optional local tour with silent tracks and some read-only settings. Use the accounts above for live playback.
 
-PRIVACY
-The app sends data only to the servers the user adds (sign-in, what is played, favorites and playlists). The developer receives nothing; there are no analytics or ads.
+SERVICES AND PRIVACY
+The selected server processes sign-in and stores playlists, favorites and listening history. The developer operates this review server and can access its test data. Use fictional details. The server can look up metadata, art and lyrics through MusicBrainz, Cover Art Archive, Deezer, AcoustID, ListenBrainz and LRCLIB. Sharing plays with ListenBrainz or Last.fm is optional.
 
-The local network permission is used to find Playarr servers at home (Bonjour).
+{{REVIEW_TEST_DETAILS}}

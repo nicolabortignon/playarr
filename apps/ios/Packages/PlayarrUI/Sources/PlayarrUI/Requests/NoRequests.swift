@@ -4,12 +4,13 @@ import PlayarrAPI
 /// where asking is possible, how to ask; where it isn't, why and who can change it, never a button that leads nowhere.
 /// An admin is offered the way to change it, a member told that an admin can.
 enum NoRequests: Equatable, Sendable {
-  /// Lidarr, and requests on for this account: how to ask for an album.
+  case wishlist
+  /// Manager, and requests on for this account: how to ask for an album.
   case ask
   /// The same, for an account whose requests wait for an admin's approval.
   case askFirst
-  /// No Lidarr source.
-  case needsLidarr(admin: Bool)
+  /// No Manager source.
+  case needsManager(admin: Bool)
   /// This account may not request.
   case cantRequest(admin: Bool)
   /// Requests are turned off on the server.
@@ -29,7 +30,8 @@ enum NoRequests: Equatable, Sendable {
 
   /// From what the server says it allows (`gate`, once its health is known) and who's asking.
   static func of(_ gate: RequestGate, admin: Bool) -> NoRequests {
-    if !gate.hasLidarr { return .needsLidarr(admin: admin) }
+    if gate.wishlistOnly { return gate.allowsRequests ? .wishlist : .cantRequest(admin: admin) }
+    if !gate.hasManager { return .needsManager(admin: admin) }
     if !gate.canRequest { return .cantRequest(admin: admin) }
     guard gate.allowsRequests else { return .turnedOff(admin: admin) }
     return gate.asksFirst ? .askFirst : .ask
@@ -37,28 +39,30 @@ enum NoRequests: Equatable, Sendable {
 
   var line: PageLines.Line {
     switch self {
+    case .wishlist:
+      PageLines.Line("Your wishlist is empty.", "Find an album in Search and tap Add to wishlist to save it for later.")
     case .ask:
-      PageLines.Line("Ask for an album you don’t have.", "Search for it and press Request: it lands in your library once Lidarr finds it.")
+      PageLines.Line("Your wishlist is empty.", "Find an album in Search and tap Add to wishlist. Your library manager searches for it automatically.")
     case .askFirst:
       PageLines.Line(
-        "Ask for an album you don’t have.", "Search for it and press Request: once an admin approves it, it lands in your library when Lidarr finds it.")
-    case .needsLidarr(true):
-      PageLines.Line("Requests need a Lidarr source.", "Add one, and you can ask Lidarr for albums you don’t have, right from Search.")
-    case .needsLidarr(false):
-      PageLines.Line("Requests aren’t set up on this server.", "They need a Lidarr source, which an admin can add.")
+        "Your wishlist is empty.", "Find an album in Search and tap Add to wishlist. The library manager waits for admin approval before searching.")
+    case .needsManager(true):
+      PageLines.Line("Automatic searches need a library manager.", "Connect one in Sources or choose Save only in Accounts.")
+    case .needsManager(false):
+      PageLines.Line("Automatic searches aren’t set up.", "An admin can connect a library manager or let you save albums for later.")
     case .cantRequest(let admin):
-      PageLines.Line("Your account can’t request albums.", admin ? "Allow it for yourself in Settings → Accounts." : "An admin can allow it.")
+      PageLines.Line("Your wishlist is off.", admin ? "Allow it for yourself in Settings → Accounts." : "An admin can allow it.")
     case .turnedOff(true):
-      PageLines.Line("Requests are turned off.", "Nobody can ask Lidarr for albums until they’re on again.")
+      PageLines.Line("Automatic searches are off.", "Turn them on in Settings or choose Save only in Accounts.")
     case .turnedOff(false):
-      PageLines.Line("Requests are turned off on this server.", "An admin can turn them on.")
+      PageLines.Line("Automatic searches are off on this server.", "An admin can turn them on.")
     }
   }
 
   var action: Action? {
     switch self {
-    case .ask, .askFirst: Action(title: "Search", systemImage: "magnifyingglass", destination: .search)
-    case .needsLidarr(true): Action(title: "Add Lidarr", systemImage: "gearshape", destination: .settings(.sources))
+    case .wishlist, .ask, .askFirst: Action(title: "Search", systemImage: "magnifyingglass", destination: .search)
+    case .needsManager(true): Action(title: "Connect library manager", systemImage: "gearshape", destination: .settings(.sources))
     case .turnedOff(true): Action(title: "Turn them on", systemImage: "gearshape", destination: .settings(.requests))
     default: nil
     }

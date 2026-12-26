@@ -183,3 +183,19 @@ test('freePriceSchedule and availability use inline resources with local ids', (
     relationships: { territory: { data: { type: 'territories', id: 'USA' } } },
   });
 });
+
+test('private review details stay out of public fields and count towards the final note length', () => {
+  const env = {
+    REVIEW_SERVER_URL: 'https://review.example.com', REVIEW_USERNAME: 'sam',
+    REVIEW_ADMIN_USERNAME: 'demo', REVIEW_ADMIN_PASSWORD: 'private-demo-credential', REVIEW_TEST_DETAILS: 'Tested locally',
+  };
+  const { text } = readStore();
+  const notes = fillNotes(text.notes, env);
+  assert.ok(notes.includes(env.REVIEW_ADMIN_PASSWORD));
+  for (const [key, value] of Object.entries(text)) {
+    if (key !== 'notes') assert.ok(!value?.includes('REVIEW_ADMIN'));
+  }
+  assert.throws(() => fillNotes(text.notes, { ...env, REVIEW_TEST_DETAILS: 'x'.repeat(4000) }), /4000/);
+  assert.throws(() => fillNotes('{{REVIEW_PASSWORD}}', env), /Unsupported/);
+  assert.throws(() => fillNotes('€'.repeat(1500), env), /4000 bytes/);
+});

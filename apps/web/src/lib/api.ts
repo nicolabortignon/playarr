@@ -89,9 +89,9 @@ export interface AccountInput {
   username: string;
   name: string;
   role: AccountRole;
-  /** May ask for albums (`requestAccess` `on` or `ask`), for servers that predate requestAccess. */
+  /** Legacy permission flag, true for any wishlist access except off. */
   canRequest: boolean;
-  /** Whether its requests go straight to Lidarr, wait for an admin, or can't be made. */
+  /** Whether to save on this server, send to the library manager directly or after approval, or disable additions. */
   requestAccess: RequestAccess;
   sources: number[] | null;
   /** The device settings this account may not change (ignored for admins). */
@@ -122,7 +122,7 @@ export const signInRedirect = {
  */
 export const TIMEOUT_MS = 15_000;
 /**
- * Calls the server takes its time over: checking a source, organizing files, asking MusicBrainz or Lidarr, making a
+ * Calls the server takes its time over: checking a source, organizing files, asking MusicBrainz or the library manager, making a
  * mix, looking up lyrics online.
  */
 export const SLOW_MS = 120_000;
@@ -146,6 +146,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeout = TIMEOU
       headers: {
         Accept: 'application/json',
         'X-Playarr': '1',
+        'X-Playarr-API': '2',
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       },
     });
@@ -201,10 +202,13 @@ export const api = {
   findArtist: (name: string, signal?: AbortSignal) =>
     get<ArtistMatch>(`/api/discover/artist-lookup?name=${encodeURIComponent(name)}`, signal, SLOW_MS),
   requests: () => get<AlbumRequest[]>('/api/requests'),
+  // A private save or removal must never become a manager action if permissions change in another session.
+  saveWish: (ref: AlbumRef) => request<AlbumRequest>('/api/wishlist', { method: 'POST', body: JSON.stringify(ref) }),
+  removeWish: (mbid: string) => request<void>(`/api/wishlist/${encodeURIComponent(mbid)}`, { method: 'DELETE' }),
   requestAlbum: (ref: AlbumRef) =>
     request<AlbumRequest>('/api/requests', { method: 'POST', body: JSON.stringify(ref) }, SLOW_MS),
   removeRequest: (mbid: string) => request<void>(`/api/requests/${mbid}`, { method: 'DELETE' }),
-  /** An admin's yes to a request waiting for approval (it goes to Lidarr), or no. */
+  /** An admin's yes to a request waiting for approval (it goes to the library manager), or no. */
   approveRequest: (mbid: string) => request<AlbumRequest>(`/api/requests/${encodeURIComponent(mbid)}/approve`, { method: 'POST' }),
   declineRequest: (mbid: string) => request<AlbumRequest>(`/api/requests/${encodeURIComponent(mbid)}/decline`, { method: 'POST' }),
   /** These of the account's requests have been seen as they are: no longer news on Requests' badge. */
@@ -307,6 +311,8 @@ export const api = {
   createAccount: (body: AccountInput) => request<CreatedAccount>('/api/accounts', { method: 'POST', body: JSON.stringify(body) }),
   updateAccount: (id: number, patch: Partial<AccountInput>) => request<Account>(`/api/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteAccount: (id: number) => request<ListedAccount[]>(`/api/accounts/${id}`, { method: 'DELETE' }),
+  deleteMyAccount: (expectedAccountId: number, password: string) =>
+    request<void>('/api/accounts/me/delete', { method: 'POST', body: JSON.stringify({ expectedAccountId, password }) }),
   resetAccount: (id: number) => request<SetupCode>(`/api/accounts/${id}/reset`, { method: 'POST' }),
   sessions: (id: number) => get<SessionInfo[]>(`/api/accounts/${id}/sessions`),
   endSession: (id: number, sessionId: number) => request<SessionInfo[]>(`/api/accounts/${id}/sessions/${sessionId}`, { method: 'DELETE' }),

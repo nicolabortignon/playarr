@@ -5,7 +5,7 @@ import type { Config } from '../config.ts';
 import type { LidarrClient } from '../lidarr/client.ts';
 import type { Library } from '../library/library.ts';
 import { mapPath, type MediaSource } from '../media/index.ts';
-import { canRequest, isAdmin, libraryOf, requireAdmin } from '../accounts/rights.ts';
+import { canRequest, isAdmin, libraryOf, requireAdmin, wishlistOnly } from '../accounts/rights.ts';
 
 const ALBUM_SORTS: AlbumSort[] = ['title', 'artist', 'year', 'added'];
 const FIDELITIES: Fidelity[] = ['hi-res', 'lossless', 'lossy'];
@@ -61,11 +61,12 @@ export function apiRoutes(
 
   // Every open app asks every minute: the slow part (Lidarr, the music files) is shared for a little while.
   const PROBE_TTL_MS = 20_000;
-  let probe: { at: number; result: Promise<[PromiseSettledResult<{ version?: string } | undefined>, PromiseSettledResult<void>]> } | null = null;
-  const probes = () => {
+  const probesByMode = new Map<boolean, { at: number; result: Promise<[PromiseSettledResult<{ version?: string } | undefined>, PromiseSettledResult<void>]> }>();
+  const probes = (withManager: boolean) => {
+    const probe = probesByMode.get(withManager);
     if (probe && Date.now() - probe.at < PROBE_TTL_MS) return probe.result;
     const result = Promise.allSettled([
-      lidarr.configured ? lidarr.systemStatus() : Promise.resolve(undefined),
+      withManager ? lidarr.systemStatus() : Promise.resolve(undefined),
       (async () => {
         // Probe a real file so a bad PATH_MAP shows up here, not on first play.
         const track = (await library.allTracks())[0];
@@ -73,7 +74,7 @@ export function apiRoutes(
         await media.check(file ? mapPath(file.path, config.pathMap) : undefined);
       })(),
     ]);
-    probe = { at: Date.now(), result };
+    probesByMode.set(withManager, { at: Date.now(), result });
     return result;
   };
 
@@ -90,7 +91,9 @@ export function apiRoutes(
   };
 
   app.get('/api/health', async (req): Promise<HealthStatus> => {
-    const [lidarrResult, mediaResult] = await probes();
+    const privateList = wishlistOnly(req);
+    const withManager = !privateList && lidarr.configured;
+    const [lidarrResult, mediaResult] = await probes(withManager);
     const lidarrOk = lidarrResult.status === 'fulfilled';
     const mediaOk = mediaResult.status === 'fulfilled';
     // Everyone hears whether things are fine, in the same shape; why not, and Lidarr's version, only admins: the
@@ -98,7 +101,7 @@ export function apiRoutes(
     const details = isAdmin(req);
     return {
       ok: lidarrOk && mediaOk,
-      lidarr: !lidarr.configured
+      manager: !withManager
         ? undefined
         : lidarrOk
           ? { ok: true, ...(details ? { version: lidarrResult.value?.version } : {}) }
@@ -109,7 +112,8 @@ export function apiRoutes(
       // What the asker may hear; nothing before signing in.
       library: req.auth === null ? undefined : await libraryOf(library, req).stats(),
       // Request buttons show only to accounts that may use them.
-      requests: lidarr.configured && deps.requestSettings().enabled && canRequest(req),
+      requests: canRequest(req) && (privateList || (withManager && deps.requestSettings().enabled)),
+      ...((privateList || req.headers['x-playarr-api'] === '2') && { wishlistOnly: privateList }),
       database: database(),
     };
   });

@@ -30,7 +30,7 @@ describe('an empty library', () => {
     vi.spyOn(api, 'albumPage').mockResolvedValue({ albums: [], total: 0, version: '1' });
     view(<AlbumsPage />);
     expect(await screen.findByText('Your crates are empty.')).toBeTruthy();
-    expect(screen.getByText('Add Lidarr or a folder of music, and it shows up here.')).toBeTruthy();
+    expect(screen.getByText('Connect a library manager or add a music folder to see your albums here.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add music' }).getAttribute('href')).toBe('/settings/sources');
   });
 

@@ -17,12 +17,14 @@ public struct AccountsPanel: View {
   /// `invites` keeps the setup links this device makes, to copy again; `toast` says what was copied. `firstStep`: opened
   /// as the owner's first step after claiming the server, "Invite your household".
   public init(
-    api: any APISending, signOutHere: @escaping @MainActor () async -> Void, accountChanged: @escaping @MainActor (Account) -> Void = { _ in },
+    api: any APISending, signOutHere: @escaping @MainActor () async -> Void, accountDeleted: (@MainActor () async -> Void)? = nil,
+    accountChanged: @escaping @MainActor (Account) -> Void = { _ in },
     invites: InviteStore = InviteStore(), toast: @escaping @MainActor (String) -> Void = { _ in }, firstStep: FirstStep? = nil
   ) {
     _model = State(
       initialValue: AccountsModel(
-        api: api, signOutHere: signOutHere, accountChanged: accountChanged, invites: invites, copy: Pasteboard.copy, toast: toast))
+        api: api, signOutHere: signOutHere, accountDeleted: accountDeleted, accountChanged: accountChanged,
+        invites: invites, copy: Pasteboard.copy, toast: toast))
     self.firstStep = firstStep
   }
 
@@ -70,6 +72,10 @@ public struct AccountsPanel: View {
         SessionsView(accountId: me.id, title: "Signed in on", model: model)
       }
       Button("Sign out on this device", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
+      if model.hasServerAccount {
+        NavigationLink("Delete my account") { DeleteMyAccountView(model: model) }
+          .accessibilityIdentifier("account.deleteMine")
+      }
     } header: {
       Text("You")
     } footer: {

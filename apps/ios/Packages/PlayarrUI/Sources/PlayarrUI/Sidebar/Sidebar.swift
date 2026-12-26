@@ -24,7 +24,7 @@ struct Sidebar: View {
     self.bar = bar
   }
 
-  private var showsRequests: Bool { (discover?.requests.requests?.count ?? 0) > 0 }
+  private var showsRequests: Bool { discover?.showsWishlist == true }
 
   /// The link the page belongs to, for the folded bar; none for a playlist or Settings.
   private var current: SidebarItem? {

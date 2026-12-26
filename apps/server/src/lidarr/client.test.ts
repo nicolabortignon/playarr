@@ -55,18 +55,18 @@ describe('LidarrClient retries', () => {
   it('asks once more when Lidarr can’t answer just then, and says so if it still can’t', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ message: 'Lidarr is starting' }, 503));
     const client = new LidarrClient('http://lidarr:8686', 'key', 10);
-    await expect(client.artists()).rejects.toMatchObject({ status: 503, message: 'Lidarr is starting' });
+    await expect(client.artists()).rejects.toMatchObject({ status: 503, message: 'library manager is starting' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('never makes a change twice, and doesn’t ask again when the time ran out', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
     const client = new LidarrClient('http://lidarr:8686', 'key', 10);
-    await expect(client.command('RefreshArtist')).rejects.toThrow('Cannot reach Lidarr at http://lidarr:8686: fetch failed');
+    await expect(client.command('RefreshArtist')).rejects.toThrow('Cannot reach the library manager: fetch failed');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockReset().mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
-    await expect(client.artists()).rejects.toThrow(/Cannot reach Lidarr/);
+    await expect(client.artists()).rejects.toThrow(/Cannot reach the library manager/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

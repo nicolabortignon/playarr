@@ -41,7 +41,7 @@ export interface Album {
   coverUrl?: string;
   /**
    * The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present
-   * once the server has read the cover (Lidarr's, a folder file's, or its Cover Art Archive fallback), even a gray one.
+   * once the server has read the cover (the library manager's, a folder file's, or its Cover Art Archive fallback), even a gray one.
    */
   coverColor?: string;
   /**
@@ -52,7 +52,7 @@ export interface Album {
   coverAccent?: string;
   addedAt?: string; // when the album first entered the library
   format?: AudioFormat; // most common format among its tracks
-  /** MusicBrainz release group, when known: what a request for the rest of the album asks Lidarr for. */
+  /** MusicBrainz release group, when known: what a request for the rest of the album asks the library manager for. */
   mbid?: string;
   /**
    * No source knows how many songs the album has (folder files without a track total or a MusicBrainz
@@ -125,17 +125,19 @@ export interface LibraryStats {
 }
 
 /**
- * GET /api/health. Everyone hears whether things are fine; the details (Lidarr's version, and why Lidarr or the music
+ * GET /api/health. Everyone hears whether things are fine; the details (the library manager's version, and why the library manager or the music
  * can't be reached, which can name addresses and paths) go to admins only.
  */
 export interface HealthStatus {
+  /** Private wishlist additions stay on this server and never start a search. */
+  wishlistOnly?: boolean;
   ok: boolean;
-  /** Absent when there is no Lidarr source. `version` and `error` only for admins. */
-  lidarr?: { ok: boolean; version?: string; error?: string };
+  /** Absent when there is no library manager. `version` and `error` only for admins. */
+  manager?: { ok: boolean; version?: string; error?: string };
   /** `error` only for admins. */
   media: { source: 'none' | 'local' | 'sftp' | 'ssh' | 'smb'; ok: boolean; error?: string };
   library?: LibraryStats;
-  /** A Lidarr source is set up and requests are allowed in Settings. */
+  /** This account can add to a private wishlist or send albums to the configured library manager. */
   requests: boolean;
   /**
    * The database answers (a trivial query). An update waits for this, not `ok`, before it counts the new version as
@@ -215,13 +217,13 @@ export interface FavoriteTrack extends Track {
   favoritedAt: string;
 }
 
-// ── Settings → Requests: what Lidarr does when someone requests an album ────
+// ── Settings → Requests: what the library manager does when someone requests an album ────
 
 export interface RequestSettings {
   enabled: boolean;
-  /** Run Lidarr's album search right after adding; off leaves it to Lidarr's schedule. */
+  /** Run the library manager's album search right after adding; off leaves it to the library manager's schedule. */
   searchOnAdd: boolean;
-  /** Unset: .env, else Lidarr's default. */
+  /** Unset: .env, else the library manager's default. */
   rootFolderPath?: string;
   qualityProfileId?: number;
   metadataProfileId?: number;
@@ -236,15 +238,15 @@ export type RequestSettingsPatch = Partial<{
   metadataProfileId: number | null;
 }>;
 
-/** GET /api/settings/requests: the settings, and Lidarr's choices (absent when Lidarr isn't set up or can't be reached). */
+/** GET /api/settings/requests: the settings, and the library manager's choices (absent when the library manager isn't set up or can't be reached). */
 export interface RequestSettingsInfo extends RequestSettings {
-  lidarr: boolean;
+  manager: boolean;
   options?: {
     rootFolders: { path: string; freeSpace?: number }[];
     qualityProfiles: { id: number; name: string }[];
     metadataProfiles: { id: number; name: string }[];
   };
-  /** Why the options are missing, when Lidarr is set up. */
+  /** Why the options are missing, when the library manager is set up. */
   error?: string;
 }
 
@@ -253,12 +255,12 @@ export interface RequestSettingsInfo extends RequestSettings {
 export type AvailabilityState =
   | 'available' // playable in Playarr
   | 'partial' // some of its songs are playable; the rest can be requested
-  | 'searching' // Lidarr is searching indexers
+  | 'searching' // The library manager is searching indexers
   | 'downloading'
   | 'importing'
-  | 'waiting' // monitored in Lidarr, no release found yet
+  | 'waiting' // saved privately or awaiting a release
   | 'failed'
-  | 'none'; // not wanted in Lidarr
+  | 'none'; // not wanted by the library manager
 
 export interface Availability {
   state: AvailabilityState;
@@ -273,7 +275,7 @@ export interface Availability {
 }
 
 export interface DiscoverAlbum {
-  mbid: string; // MusicBrainz release-group id (= Lidarr foreignAlbumId)
+  mbid: string; // MusicBrainz release-group id (also used by the library manager)
   title: string;
   artistName: string;
   artistMbid: string;
@@ -338,11 +340,13 @@ export interface DiscoverArtistDetail extends DiscoverArtist {
   discographyError?: string;
 }
 
-/** Where a request stands with the admins, until it goes to Lidarr: waiting for one to approve or decline it, or declined. */
+/** Where a request stands with the admins, until it goes to the library manager: waiting for one to approve or decline it, or declined. */
 export type RequestApproval = 'waiting' | 'declined';
 
 /** GET /api/requests: a member gets the requests they asked for, an admin every request, the ones waiting for approval first. */
 export interface AlbumRequest {
+  /** Saved for this account only. Never queued for approval or acquisition. */
+  wishlistOnly?: boolean;
   mbid: string;
   title: string;
   artistName: string;
@@ -353,7 +357,7 @@ export interface AlbumRequest {
   mine?: boolean;
   /** Only for admins: the other accounts that asked for it, by display name, the first to ask first. */
   askedBy?: string[];
-  /** Absent once it has gone to Lidarr (asked for by an account that may request, or approved); `waiting` while an admin
+  /** Absent once it has gone to the library manager (asked for by an account that may request, or approved); `waiting` while an admin
    *  hasn't answered, `declined` after one said no. */
   approval?: RequestApproval;
   /** One of the account's own that arrived, or was declined, since the account last looked at Requests
@@ -451,7 +455,7 @@ export interface RecommendedTrack {
   because: string;
   /** Set when the song is in the library: play it or add it directly. */
   track?: Track;
-  /** Set when it isn't: request its album through Lidarr. */
+  /** Set when it isn't: request its album through the library manager. */
   album?: AlbumRef;
   availability?: Availability;
   /** Lead artist, for linking: `artistId` when they're in the library, else their discover page by `artistMbid`. */
@@ -473,7 +477,7 @@ export * from './range.ts';
 
 // ── Settings: catalog sources ───────────────────────────────────────────────
 
-export type SourceKind = 'lidarr' | 'folder';
+export type SourceKind = 'manager' | 'folder';
 
 export type FolderAccessKind = 'local' | 'ssh' | 'sftp' | 'smb';
 
@@ -514,7 +518,7 @@ export interface SourceInfo {
   syncing: boolean;
   songs: number;
   albums: number;
-  /** Albums this source has every song of (their length known from Lidarr, a MusicBrainz match or the files' track total). */
+  /** Albums this source has every song of (their length known from the library manager, a MusicBrainz match or the files' track total). */
   albumsComplete: number;
   /** Albums this source has some of the songs of. */
   albumsIncomplete: number;
@@ -548,7 +552,7 @@ export interface SourceInput {
   kind?: SourceKind;
   name?: string;
   enabled?: boolean;
-  /** Lidarr: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise). */
+  /** Library manager: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise). */
   settings?: {
     url?: string;
     apiKey?: string;
@@ -846,7 +850,7 @@ export interface TrackCopyMetadata {
   };
   /** Where the source keeps the file: home network only. */
   path?: string;
-  /** Where Playarr reads it, when that differs (a Lidarr path mapped through PATH_MAP): home network only. */
+  /** Where Playarr reads it, when that differs (a managed path mapped through PATH_MAP): home network only. */
   readPath?: string;
   size: number;
   format: AudioFormat;
@@ -868,8 +872,8 @@ export type RematchResult =
       trackId?: number;
     }
   | {
-      kind: 'lidarr';
-      /** Lidarr is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync. */
+      kind: 'manager';
+      /** The library manager is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync. */
       message: string;
     };
 
@@ -1125,17 +1129,17 @@ export type AccountRole = 'admin' | 'member';
 /** Settings kept on each device that an admin can stop an account from changing. */
 export type DeviceSetting = 'playback' | 'appearance';
 
-/** How an account's album requests go: straight to Lidarr, to an admin to approve or decline first, or not at all. */
-export type RequestAccess = 'on' | 'ask' | 'off';
+/** How an account adds albums: automatic, subject to approval, private wishlist only, or disabled. */
+export type RequestAccess = 'on' | 'ask' | 'wishlist' | 'off';
 
 export interface Account {
   id: number;
   username: string;
   name: string; // display name
   role: AccountRole;
-  /** May ask for albums: true for `requestAccess` `on` and `ask` alike. */
+  /** May ask for albums: true for `on`, `ask` and `wishlist`. */
   canRequest: boolean;
-  /** Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to Lidarr).
+  /** Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to the library manager).
    *  Missing from servers older than this field: `canRequest` alone, `on` or `off`. */
   requestAccess?: RequestAccess;
   sources: number[] | null; // null = every source

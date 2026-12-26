@@ -7,8 +7,9 @@ import { api } from '../lib/api';
 import { RequestButton } from './Discover';
 
 beforeEach(() => {
-  // Requests are on, with Lidarr set up, and the account has asked for nothing.
-  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, lidarr: { ok: true } } as unknown as HealthStatus);
+  // Requests are on, with Manager set up, and the account has asked for nothing.
+  vi.spyOn(api, 'me').mockResolvedValue({ id: 2, username: 'sam', name: 'Sam', role: 'member', canRequest: true, sources: null, hasPassword: true });
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, manager: { ok: true } } as unknown as HealthStatus);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
 });
 
@@ -49,14 +50,28 @@ describe('RequestButton', () => {
     renderButton({ state: 'partial', albumId: 5, have: 1, total: 12 });
     expect(screen.getByRole('button', { name: /1 of 12 songs in your library/ })).toBeTruthy();
     expect(screen.queryByText(/in library/i)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /request/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wishlist' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith(album));
+  });
+
+  it('waits for access and never retries a failed private save through the library manager', async () => {
+    let loaded!: (status: HealthStatus) => void;
+    vi.mocked(api.health).mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+    const save = vi.spyOn(api, 'saveWish').mockRejectedValue(new Error('Permissions changed'));
+    const managed = vi.spyOn(api, 'requestAlbum');
+    renderButton({ state: 'none' });
+    expect(screen.queryByRole('button')).toBeNull();
+    loaded({ ok: true, requests: true, wishlistOnly: true, media: { source: 'local', ok: true } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wishlist' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(album));
+    expect(await screen.findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
+    expect(managed).not.toHaveBeenCalled();
   });
 
   it('still says In library for a complete album', () => {
     renderButton({ state: 'available', albumId: 5 });
     expect(screen.getByRole('button', { name: /in library/i })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^request/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to wishlist' })).toBeNull();
   });
 
   it('says In library without a way in for an album in a source the account doesn’t hear', () => {
@@ -78,19 +93,19 @@ describe('RequestButton', () => {
     }
   });
 
-  it('offers to try again when Lidarr found nothing or the request failed', async () => {
+  it('offers to try again when Manager found nothing or the request failed', async () => {
     const request = vi.spyOn(api, 'requestAlbum').mockReturnValue(new Promise(() => {}));
     renderButton({ state: 'failed', message: 'No release found' });
-    const retry = screen.getByRole('button', { name: 'Try again' });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
     expect(retry.title).toBe('No release found');
     fireEvent.click(retry);
     await waitFor(() => expect(request).toHaveBeenCalledWith(album));
     // While it's asked for, it says so, and there's nothing to press twice.
-    expect(await screen.findByText('Requesting…')).toBeTruthy();
+    expect(await screen.findByText('Adding…')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     cleanup();
     renderButton({ state: 'waiting' });
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('says Pending for an album the account asked for while an admin hasn’t answered, wherever it shows', async () => {
@@ -115,7 +130,7 @@ describe('RequestButton', () => {
     vi.spyOn(api, 'requests').mockResolvedValue(waiting(false));
     renderButton({ state: 'none' });
     await waitFor(() => expect(api.requests).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: 'Request' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
     cleanup();
     // Arrived anyway (from a folder, say): it's in the library, whatever the request says.
     vi.spyOn(api, 'requests').mockResolvedValue(waiting(true));
@@ -129,8 +144,8 @@ describe('RequestButton', () => {
   it('is a partial album’s own action in its row, pending while it’s asked for', async () => {
     vi.spyOn(api, 'requestAlbum').mockReturnValue(new Promise(() => {}));
     renderButton({ state: 'none' }, 'large');
-    fireEvent.click(screen.getByRole('button', { name: 'Request the rest' }));
-    const pending = (await screen.findByRole('button', { name: 'Requesting…' })) as HTMLButtonElement;
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wishlist' }));
+    const pending = (await screen.findByRole('button', { name: 'Adding…' })) as HTMLButtonElement;
     expect(pending.disabled).toBe(true);
   });
 });

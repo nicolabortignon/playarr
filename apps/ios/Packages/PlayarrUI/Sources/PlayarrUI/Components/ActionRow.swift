@@ -14,7 +14,7 @@ struct ActionRow<Action: View, More: View>: View {
   let download: DownloadButton?
   /// The ⋯ menu's name for VoiceOver ("More for Mezzanine", "Playlist actions").
   let moreLabel: String
-  /// The page's own action (New mix, Request the rest): with its words, or as an icon button when `compact`.
+  /// The page's own action (New mix, Add to wishlist): with its words, or as an icon button when `compact`.
   let action: (_ compact: Bool) -> Action
   /// The ⋯ menu's items.
   let more: () -> More

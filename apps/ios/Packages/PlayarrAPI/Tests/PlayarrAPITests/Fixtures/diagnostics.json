@@ -14,7 +14,7 @@
   "sources": [
     {
       "id": 1,
-      "kind": "lidarr",
+      "kind": "manager",
       "enabled": true,
       "lastSyncAt": "2026-11-03T12:00:00.000Z"
     },

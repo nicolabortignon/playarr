@@ -193,7 +193,7 @@ export function EmptyLibrary({ icon, title }: { icon: LucideIcon; title: string 
     <EmptyState
       icon={icon}
       title={title}
-      hint="Add Lidarr or a folder of music, and it shows up here."
+      hint="Connect a library manager or add a music folder to see your albums here."
       action={{ label: 'Add music', icon: <FolderPlus />, to: '/settings/sources' }}
     />
   );

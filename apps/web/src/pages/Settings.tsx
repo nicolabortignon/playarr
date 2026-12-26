@@ -1,4 +1,4 @@
-import { AudioLines, AudioWaveform, Binoculars, ChevronLeft, CircleArrowUp, FolderOpen, Globe, Palette, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { AudioLines, AudioWaveform, Bookmark, ChevronLeft, CircleArrowUp, FolderOpen, Globe, Palette, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { useId, type ComponentType } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { AccountsPanel } from '../components/AccountsPanel';
@@ -37,7 +37,7 @@ const ACCOUNTS: Panel = { id: 'accounts', label: 'Accounts', icon: Users, scope:
 const AWAY: Panel = { id: 'away', label: 'Away from home', icon: Globe, scope: 'How phones and computers reach this server when they’re away from home.', Panel: AwayFromHomePanel };
 const MIXES: Panel = { id: 'mixes', label: 'Made for you', icon: Sparkles, scope: EVERYONE, Panel: MixesPanel };
 const ANALYSIS: Panel = { id: 'analysis', label: 'Analysis', icon: AudioWaveform, scope: EVERYONE, Panel: AnalysisPanel };
-const REQUESTS: Panel = { id: 'requests', label: 'Requests', icon: Binoculars, scope: EVERYONE, Panel: RequestsPanel };
+const REQUESTS: Panel = { id: 'wishlist', label: 'Wishlist', icon: Bookmark, scope: 'Search settings apply to accounts that use the library manager.', Panel: RequestsPanel };
 const UPDATES: Panel = { id: 'updates', label: 'Updates', icon: CircleArrowUp, scope: EVERYONE, Panel: UpdatesPanel };
 
 interface Group {

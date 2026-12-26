@@ -48,7 +48,7 @@ describe('trackMetadata', () => {
     expect(meta!.copies).toHaveLength(2);
     expect(meta!.copies[0]).toMatchObject({
       playing: true,
-      source: { name: 'Lidarr', kind: 'lidarr', location: 'Lidarr' },
+      source: { name: 'Library manager', kind: 'manager', location: 'Library manager' },
       path: '/music/Massive Attack/Mezzanine/01.flac',
       readPath: '/data/music/Massive Attack/Mezzanine/01.flac',
     });
@@ -114,7 +114,7 @@ describe('POST /api/files/:fileId/rematch', () => {
   it('asks Lidarr to refresh the artist for a Lidarr file', async () => {
     const { app, lidarr, matcher } = withRoutes();
     const res = await post(app, 9000);
-    expect(res.json()).toMatchObject({ kind: 'lidarr' });
+    expect(res.json()).toMatchObject({ kind: 'manager' });
     expect(lidarr.trackFile).toHaveBeenCalledWith(9000);
     expect(lidarr.command).toHaveBeenCalledWith('RefreshArtist', { artistId: 33 });
     expect(matcher.rematchFile).not.toHaveBeenCalled();

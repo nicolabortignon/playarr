@@ -9,7 +9,7 @@ import { useToasts } from '../lib/toast';
 import { SearchPage } from './Search';
 
 const ALEX: Account = { id: 1, username: 'alex', name: 'Alex', role: 'admin', canRequest: true, sources: null, hasPassword: true };
-const NO_LIDARR: HealthStatus = { ok: true, media: { source: 'local', ok: true }, requests: false };
+const NO_MANAGER: HealthStatus = { ok: true, media: { source: 'local', ok: true }, requests: false };
 const RADIOHEAD = { id: 7, name: 'Radiohead', albumCount: 2, trackCount: 20 } as Artist;
 const NOTHING: SearchResults = { artists: [], albums: [], tracks: [] };
 const NOTHING_BEYOND: DiscoverResults = { artists: [], albums: [], tracks: [] };
@@ -32,9 +32,11 @@ const BLOOM: DiscoverResults = {
 
 const recents = () => useRecentSearches.getState().byAccount['1'] ?? [];
 
-function view({ q = '', search = NOTHING, beyond = NOTHING_BEYOND }: { q?: string; search?: SearchResults; beyond?: DiscoverResults } = {}) {
-  vi.spyOn(api, 'me').mockResolvedValue(ALEX);
-  vi.spyOn(api, 'health').mockResolvedValue(NO_LIDARR);
+function view({
+  q = '', search = NOTHING, beyond = NOTHING_BEYOND, health = NO_MANAGER, me = ALEX,
+}: { q?: string; search?: SearchResults; beyond?: DiscoverResults; health?: HealthStatus; me?: Account } = {}) {
+  vi.spyOn(api, 'me').mockResolvedValue(me);
+  vi.spyOn(api, 'health').mockResolvedValue(health);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
   vi.spyOn(api, 'playlists').mockResolvedValue([]);
   vi.spyOn(api, 'artists').mockResolvedValue([RADIOHEAD]);
@@ -124,7 +126,7 @@ describe('Search, recent searches', () => {
 });
 
 describe('Search beyond the library', () => {
-  it('shows what MusicBrainz has without Lidarr, marked as not in your library, with nothing to request', async () => {
+  it('shows MusicBrainz results without a library manager or enabled wishlist', async () => {
     view({ q: 'beach house', beyond: BLOOM });
     expect(await screen.findByText('Not in your crates.')).toBeTruthy();
     expect(screen.getByText(/Here’s what’s out there/)).toBeTruthy();
@@ -132,7 +134,36 @@ describe('Search beyond the library', () => {
     expect(within(beyond).getByText('MusicBrainz · Deezer')).toBeTruthy();
     expect(await within(beyond).findByText('Bloom')).toBeTruthy();
     expect(within(beyond).getByRole('heading', { name: 'Artists' })).toBeTruthy();
-    expect(within(beyond).queryByRole('button', { name: /Request/ })).toBeNull();
+    expect(within(beyond).queryByRole('button', { name: 'Add to wishlist' })).toBeNull();
+  });
+
+  it('saves the album locally with its title and artist and shows its saved status instead of retrying', async () => {
+    const health = { ...NO_MANAGER, requests: true, wishlistOnly: true, manager: { ok: true } };
+    view({ q: 'beach house', beyond: BLOOM, health, me: { ...ALEX, role: 'member', requestAccess: 'wishlist' } });
+    const { mbid, artistName, title } = BLOOM.albums[0]!;
+    const saved = { mbid, artistName, title, requestedAt: new Date().toISOString(), availability: { state: 'waiting' as const }, wishlistOnly: true };
+    const managed = vi.spyOn(api, 'requestAlbum');
+    const save = vi.spyOn(api, 'saveWish').mockImplementation(async () => {
+      vi.mocked(api.requests).mockResolvedValue([saved]);
+      return saved;
+    });
+    const beyond = within(await screen.findByRole('region', { name: 'Not in your library' }));
+    expect(await beyond.findByText(/without starting a search or asking for approval/)).toBeTruthy();
+    expect(beyond.getByText('MusicBrainz · Deezer')).toBeTruthy();
+    fireEvent.click(await beyond.findByRole('button', { name: 'Add to wishlist' }));
+    expect(await beyond.findByText('On wishlist')).toBeTruthy();
+    expect(save).toHaveBeenCalledExactlyOnceWith({ mbid, artistName, albumTitle: title });
+    expect(api.discover).toHaveBeenCalledTimes(1);
+    expect(managed).not.toHaveBeenCalled();
+    expect(useToasts.getState().toasts[0]?.message).toBe('Added “Bloom” to your wishlist');
+    expect(beyond.queryByRole('button', { name: /Try again|Add to wishlist/ })).toBeNull();
+  });
+
+  it('explains that an admin must approve wishlist additions before a search', async () => {
+    const health = { ...NO_MANAGER, requests: true, manager: { ok: true } };
+    view({ q: 'beach house', beyond: BLOOM, health, me: { ...ALEX, role: 'member', requestAccess: 'ask' } });
+    expect(await screen.findByText(/An admin must approve each addition/)).toBeTruthy();
+    expect((await screen.findByRole('button', { name: 'Add to wishlist' })).title).toContain('An admin must approve');
   });
 
   it('says when it shows what’s close rather than what was typed', async () => {

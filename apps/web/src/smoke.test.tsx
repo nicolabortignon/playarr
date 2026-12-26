@@ -55,7 +55,7 @@ describe.skipIf(!reachable)('Playarr web against live server (pnpm dev:server)',
     ['/search', 'Try an artist'],
     ['/queue', /The deck’s empty/],
     ['/nope', 'This groove is empty.'],
-    ['/requests', 'Requests'],
+    ['/wishlist', 'Wishlist'],
     ['/favorites', 'Favorites'],
     ['/playlists', 'New playlist'],
     ['/library', 'Library'],
@@ -82,10 +82,10 @@ describe.skipIf(!reachable)('Playarr web against live server (pnpm dev:server)',
     expect(errors.join('\n')).toBe('');
   });
 
-  it('shows music that is not in the library, with request buttons', async () => {
+  it('shows music that is not in the library, with wishlist buttons', async () => {
     renderAt('/search?q=massive%20attack');
     await screen.findByRole('heading', { name: /Not in your library/ });
-    const buttons = await screen.findAllByRole('button', { name: /Request/ }, { timeout: 20_000 });
+    const buttons = await screen.findAllByRole('button', { name: 'Add to wishlist' }, { timeout: 20_000 });
     expect(buttons.length).toBeGreaterThan(0);
     expect(errors.join('\n')).toBe('');
   });
@@ -338,8 +338,8 @@ describe.skipIf(!reachable)('Playarr web against live server (pnpm dev:server)',
       // ListenBrainz is a live dependency, so give it time.
       await within(section).findByRole('heading', { name: 'Already in your library' }, { timeout: 15_000 });
       within(section).getByRole('heading', { name: 'Not in your library yet' });
-      // Missing songs get request buttons (not clicked: that would really ask Lidarr to download).
-      expect(within(section).getAllByRole('button', { name: /Request|In library|Try again/ }).length).toBeGreaterThan(0);
+      // Check the action without sending anything to the library manager.
+      expect(within(section).getAllByRole('button', { name: /Add to wishlist|In library|Try again/ }).length).toBeGreaterThan(0);
 
       const [addFirst] = within(section).getAllByRole('button', { name: /^Add .* to playlist$/ });
       const label = addFirst!.getAttribute('aria-label')!;

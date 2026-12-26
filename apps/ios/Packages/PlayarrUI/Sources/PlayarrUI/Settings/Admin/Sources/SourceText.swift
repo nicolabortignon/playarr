@@ -37,7 +37,7 @@ enum SourceText {
     return "\(key.fingerprint) (\(name))"
   }
 
-  /// How much of its albums a source has (AlbumSummary): Lidarr counts albums; a folder counts its songs, adding
+  /// How much of its albums a source has (AlbumSummary): Manager counts albums; a folder counts its songs, adding
   /// up to all of them, its songs not matched yet unidentified. Nil without albums. In lowercase: the web shows each
   /// as a chip of its own, here they run on in one line ("5 on complete albums · 0 unidentified").
   static func albumSummary(_ source: SourceInfo) -> [(count: Int, label: String)]? {
@@ -58,7 +58,7 @@ enum SourceText {
   }
 
   /// How a folder's songs were matched (MatchSummary): "12 songs matched", "3 not matched" (which opens the
-  /// review) and "2 left as tagged". Nil for Lidarr, or a folder with nothing matched yet.
+  /// review) and "2 left as tagged". Nil for Manager, or a folder with nothing matched yet.
   static func matchSummary(_ source: SourceInfo) -> (matched: String, notMatched: String?, leftAsTagged: String?)? {
     guard source.kind == .folder, source.matched > 0 || source.review > 0 || source.ignored > 0 else { return nil }
     return (

@@ -1,27 +1,30 @@
-Playarr plays the music on your own server: the albums you own, kept on your computer or NAS, wherever you are.
+Listen to the albums you keep on your computer or NAS, at home or on the road.
 
-Playarr is a free, open-source music server that you run yourself, at home or on a machine you rent. It reads the music folders you give it and, if you use Lidarr, the library Lidarr manages. This app is its player for iPhone and iPad. You need a Playarr server to use it: set one up from github.com/nicolabortignon/playarr, or ask someone who runs one for an account.
+Playarr is a music player for iPhone and iPad. To listen, connect to a Playarr server you run yourself or ask someone who runs one for an account. The server reads the music folders you add, including folders on a network drive. Setup instructions are at github.com/nicolabortignon/playarr.
 
 LISTEN
-• Gapless albums, played from each song's own file (FLAC or MP3)
-• Even volume: every song at the same loudness, quiet ones turned up as well as loud ones down
-• Crossfade, or DJ mix: songs blend into each other on the beat, prepared by your server
+• Play albums without gaps, including FLAC and MP3 files
+• Turn on Even volume to smooth out differences in loudness between songs
+• Crossfade between tracks or let your server prepare beat-matched transitions with DJ mix
 • Synced lyrics, a sleep timer, and radio that keeps playing similar songs from your library when the queue ends
 • Controls on the Lock Screen and in Control Center, AirPlay and Bluetooth
+• Ask Siri to play music from your library or browse albums, mixes and downloads in CarPlay
+• Add Quick play, Jump back in, Made for you and Now Playing widgets, or start a mix with the Feeling lucky control
 
 YOUR LIBRARY
 • Home, with Jump back in and mixes made from what you listen to
 • Search, artists, albums, favorites and playlists
-• Your listening: top artists, songs and albums
-• Downloads: keep albums, playlists and mixes on the device and listen with no connection
+• See your most played artists, songs and albums
+• Download albums, playlists and mixes from your server for offline listening
 • On iPad, a sidebar, with the queue and lyrics beside what you browse
 
 YOUR SERVER, YOUR ACCOUNTS
 • Finds Playarr servers on your home network, or connects to yours over HTTPS from anywhere
-• One server, many people: each has their own account, history, favorites and playlists
+• Each listener gets their own account, history, favorites and playlists
 • Switch between accounts and servers with one tap
 • The server's owner manages sources, accounts and settings from the app
-• Where the server's owner allows it, ask for an album to be added to the server's Lidarr library
+• Search online music catalogs and save albums you would like to hear to your Wishlist
+• The server owner can keep wishlists private, require approval, allow automatic searches through a connected library manager, or turn Wishlist off
 
-NOTHING ELSE
-Playarr talks only to the servers you add. No ads, no tracking, no account with us.
+PRIVACY
+Your Playarr server stores your account, playlists and listening history. You can choose to share plays with ListenBrainz or Last.fm. Playarr has no ads or advertising trackers.

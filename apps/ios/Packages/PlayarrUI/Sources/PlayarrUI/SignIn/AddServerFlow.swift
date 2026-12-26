@@ -70,6 +70,7 @@ public struct AddServerFlow: View {
                     Text(error)
                 } actions: {
                     Button("Try again") { Task { await model.connect(to: url) } }
+                    HelpAndPrivacyButton()
                 }
             } else {
                 ProgressView("Connecting…")

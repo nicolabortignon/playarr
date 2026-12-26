@@ -4,7 +4,7 @@ import PlayarrAPI
 import PlayarrPlayer
 
 /// An album, as apps/web/src/pages/Album.tsx: header, Play/Pause/Resume, Shuffle, ⋯, the songs with disc headers and
-/// missing songs grayed out in their place, liner notes and more by the artist. "Request the rest" is phase 8.
+/// missing songs grayed out in their place, liner notes and more by the artist. "Add to wishlist" is phase 8.
 @MainActor @Observable
 final class AlbumModel {
   enum Row: Equatable, Identifiable {
@@ -55,7 +55,7 @@ final class AlbumModel {
     return Self.rows(album, missing: session.discover.showsMissing)
   }
 
-  /// "2 more songs on request", under the songs: for a member who can ask for the rest, who doesn't see the missing
+  /// "2 songs missing", under the songs: for a member who can ask for the rest, who doesn't see the missing
   /// songs in the list (`DiscoverContext.showsMissing`).
   var moreOnRequest: String? {
     guard let album = album.value, !session.discover.showsMissing, session.discover.gate.allowsRequests else { return nil }
@@ -63,7 +63,7 @@ final class AlbumModel {
   }
 
   static func moreOnRequest(_ album: AlbumDetail) -> String? {
-    album.missingTracks.isEmpty ? nil : "\(Format.plural(album.missingTracks.count, "more song")) on request"
+    album.missingTracks.isEmpty ? nil : "\(Format.plural(album.missingTracks.count, "song")) missing"
   }
 
   /// What it is: "Album", "EP", "Live album" (`Format.releaseKind`).

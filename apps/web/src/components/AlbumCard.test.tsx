@@ -23,7 +23,8 @@ const album = (over: Partial<Album> = {}): Album => ({
 });
 
 beforeEach(() => {
-  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, lidarr: { ok: true } } as unknown as HealthStatus);
+  vi.spyOn(api, 'me').mockResolvedValue({ id: 2, username: 'sam', name: 'Sam', role: 'member', canRequest: true, sources: null, hasPassword: true });
+  vi.spyOn(api, 'health').mockResolvedValue({ ok: true, requests: true, manager: { ok: true } } as unknown as HealthStatus);
   vi.spyOn(api, 'requests').mockResolvedValue([]);
 });
 
@@ -62,14 +63,14 @@ describe('AlbumCard', () => {
       availability: { state: 'searching' },
     });
     const router = renderCard(album());
-    fireEvent.click(await screen.findByRole('button', { name: /request/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wishlist' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith({ mbid: 'rg-1', artistName: 'Massive Attack', albumTitle: 'Mezzanine' }));
     expect(router.state.location.pathname).toBe('/');
   });
 
   it('offers the rest of an album whose length nobody knows when only some of it is here', async () => {
     renderCard(album({ trackCount: 1, totalTrackCount: 1, mayBeIncomplete: true, mbid: undefined }));
-    expect(await screen.findByRole('button', { name: /request/i })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
   });
 
   it('requests an album known only from its tags by artist and title', async () => {
@@ -81,7 +82,7 @@ describe('AlbumCard', () => {
       availability: { state: 'searching' },
     });
     renderCard(album({ mbid: undefined }));
-    fireEvent.click(await screen.findByRole('button', { name: /request/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wishlist' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith({ artistName: 'Massive Attack', albumTitle: 'Mezzanine' }));
   });
 
@@ -96,11 +97,11 @@ describe('AlbumCard', () => {
   it('has no Request for a complete album, or an artist’s loose songs', async () => {
     renderCard(album({ trackCount: 11 }));
     await screen.findByText('Mezzanine');
-    expect(screen.queryByRole('button', { name: /request/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to wishlist' })).toBeNull();
     cleanup();
     renderCard(album({ title: 'Loose songs', albumType: 'Loose', trackCount: 3, totalTrackCount: 5 }));
     await screen.findByText('Loose songs');
-    expect(screen.queryByRole('button', { name: /request/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to wishlist' })).toBeNull();
   });
 
   it('opens the album’s menu on a right-click or a long press, with Play and Shuffle first, and a long press doesn’t open the album', async () => {

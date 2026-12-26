@@ -72,7 +72,7 @@ export function SourcesPanel() {
       </p>
       {!canEdit && <AwayNotice />}
       {data.sources.length === 0 && (
-        <p className="mb-6 type-body text-paper-dim">No sources yet. Add Lidarr or a folder to start your library.</p>
+        <p className="mb-6 type-body text-paper-dim">No sources yet. Connect your library manager or add a music folder.</p>
       )}
 
       <Reorder.Group axis="y" values={order} onReorder={setOrder} as="ol" className="-mx-2">
@@ -102,7 +102,7 @@ export function SourcesPanel() {
 
       <SourceDialog
         target={editing}
-        hasLidarr={data.sources.some((s) => s.kind === 'lidarr')}
+        hasManager={data.sources.some((s) => s.kind === 'manager')}
         onClose={() => setEditing(null)}
       />
       <ReviewDialog sourceId={reviewing} onClose={() => setReviewing(null)} />
@@ -224,7 +224,7 @@ function SourceRow({
 }
 
 /**
- * How much of its albums a source has: complete, incomplete, or unidentified (their length unknown). Lidarr
+ * How much of its albums a source has: complete, incomplete, or unidentified (their length unknown). Manager
  * counts albums; a folder counts its songs, adding up to all of them, its songs not matched yet unidentified.
  */
 export function AlbumSummary({ source: s }: { source: SourceInfo }) {
@@ -364,32 +364,32 @@ function MatchingSection() {
 
 function SourceDialog({
   target,
-  hasLidarr,
+  hasManager,
   onClose,
 }: {
   target: SourceInfo | 'new' | null;
-  hasLidarr: boolean;
+  hasManager: boolean;
   onClose: () => void;
 }) {
   const editing = target && target !== 'new' ? target : undefined;
-  const [kind, setKind] = useState<'lidarr' | 'folder' | null>(null);
+  const [kind, setKind] = useState<'manager' | 'folder' | null>(null);
   useEffect(() => setKind(null), [target]);
   const formKind = editing?.kind ?? kind;
 
   return (
     <Dialog open={target !== null} onClose={onClose} title={editing ? `Edit ${editing.name}` : 'Add source'}>
-      {formKind === 'lidarr' ? (
-        <LidarrForm key={editing?.id ?? 'new'} source={editing} onDone={onClose} />
+      {formKind === 'manager' ? (
+        <ManagerForm key={editing?.id ?? 'new'} source={editing} onDone={onClose} />
       ) : formKind === 'folder' ? (
         <FolderForm key={editing?.id ?? 'new'} source={editing} onDone={onClose} />
       ) : (
         <div className="space-y-2">
           <KindOption
             icon={<Server className="size-5" />}
-            title="Lidarr"
-            detail={hasLidarr ? 'Playarr connects to one Lidarr, and it’s already added.' : 'Your Lidarr library, with requests.'}
-            disabled={hasLidarr}
-            onClick={() => setKind('lidarr')}
+            title="Library manager"
+            detail={hasManager ? 'A library manager is already connected.' : 'Sync your music and let your library manager search for wishlist albums.'}
+            disabled={hasManager}
+            onClick={() => setKind('manager')}
           />
           <KindOption
             icon={<Folder className="size-5" />}
@@ -432,10 +432,10 @@ function KindOption({
   );
 }
 
-function LidarrForm({ source, onDone }: { source?: SourceInfo; onDone: () => void }) {
+function ManagerForm({ source, onDone }: { source?: SourceInfo; onDone: () => void }) {
   const actions = useSourceActions();
   const keySaved = !!source?.secrets.includes('apiKey');
-  const [name, setName] = useState(source?.name ?? 'Lidarr');
+  const [name, setName] = useState(source?.name ?? 'Library manager');
   const [url, setUrl] = useState(source?.settings?.url ?? '');
   const [apiKey, setApiKey] = useState('');
   const [replacingKey, setReplacingKey] = useState(!keySaved);
@@ -457,7 +457,7 @@ function LidarrForm({ source, onDone }: { source?: SourceInfo; onDone: () => voi
     e.preventDefault();
     const input = { name, enabled, settings };
     if (source) actions.update.mutate({ id: source.id, input }, { onSuccess: onDone });
-    else actions.add.mutate({ kind: 'lidarr', ...input }, { onSuccess: onDone });
+    else actions.add.mutate({ kind: 'manager', ...input }, { onSuccess: onDone });
   };
 
   return (
@@ -467,7 +467,7 @@ function LidarrForm({ source, onDone }: { source?: SourceInfo; onDone: () => voi
       {replacingKey ? (
         <TextField
           label="API key"
-          hint="In Lidarr: Settings → General → Security"
+          hint="In your library manager, open Settings → General → Security."
           mono
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
@@ -477,7 +477,7 @@ function LidarrForm({ source, onDone }: { source?: SourceInfo; onDone: () => voi
           placeholder={keySaved ? 'New API key' : undefined}
         />
       ) : (
-        <Saved label="API key" hint="In Lidarr: Settings → General → Security" onReplace={() => setReplacingKey(true)} />
+        <Saved label="API key" hint="In your library manager, open Settings → General → Security." onReplace={() => setReplacingKey(true)} />
       )}
       {source && (
         <label className="flex items-center gap-2 type-small text-paper-dim">
@@ -492,7 +492,7 @@ function LidarrForm({ source, onDone }: { source?: SourceInfo; onDone: () => voi
       {test && test !== 'running' && (
         <p className={cn('flex items-center gap-2 type-small', test.ok ? 'text-success' : 'text-danger')}>
           {test.ok ? <Check className="size-3.5" /> : <TriangleAlert className="size-3.5" />}
-          {test.ok ? `Connected to Lidarr ${test.version ?? ''}` : test.error}
+          {test.ok ? `Connected to the library manager${test.version ? ' ' + test.version : ''}` : test.error}
         </p>
       )}
       <div className="flex justify-end gap-2 pt-2">

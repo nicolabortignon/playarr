@@ -57,6 +57,7 @@ struct SettingsView: View {
       } footer: {
         Text("For someone helping with a problem: the app’s and the server’s versions, the network, the player and the app’s recent log, without addresses, passwords or song titles.")
       }
+      HelpAndPrivacySection()
       Section {
       } footer: {
         Text("Playarr \(app.appVersion.description)").frame(maxWidth: .infinity)
@@ -114,6 +115,7 @@ struct SettingsPanelView: View {
         api: session.api,
         // Signing out of the demo tried from the welcome screen leaves it: there's no server to sign in to again.
         signOutHere: { [app, key = session.key] in if let leave = app.leavesTrial { leave() } else { await app.store.signOut(key) } },
+        accountDeleted: session.client == nil ? nil : { [app, key = session.key] in await app.accountDeleted(key) },
         accountChanged: { [store = app.store, key = session.key] account in store.update(account, on: key.serverId) },
         // The setup links made on this device, kept for the server (the demo keeps them only while it runs).
         invites: session.client == nil ? InviteStore() : InviteStore(file: InviteStore.file(serverId: session.key.serverId)),

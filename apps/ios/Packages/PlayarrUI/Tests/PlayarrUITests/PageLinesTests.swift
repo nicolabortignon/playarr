@@ -27,9 +27,9 @@ import Testing
   }
 
   @Test func anEmptyLibraryTellsAnAdminHowToFillItAndAMemberWhoCan() {
-    #expect(PageLines.albums(admin: true) == PageLines.Line("Your crates are empty.", "Add Lidarr or a folder of music, and it shows up here."))
+    #expect(PageLines.albums(admin: true) == PageLines.Line("Your crates are empty.", "Add a music folder or connect a library manager to get started."))
     #expect(PageLines.albums(admin: false) == PageLines.Line("Your crates are empty.", "Music shows up here once an admin adds some."))
-    #expect(PageLines.artists(admin: true) == PageLines.Line("Nobody on the roster yet.", "Add Lidarr or a folder of music, and it shows up here."))
+    #expect(PageLines.artists(admin: true) == PageLines.Line("Nobody on the roster yet.", "Add a music folder or connect a library manager to get started."))
     #expect(PageLines.artists(admin: false).hint == "Music shows up here once an admin adds some.")
   }
 
@@ -102,33 +102,33 @@ import Testing
 
 /// What Requests says with nothing on it, by what the server allows and who's asking (pages/Requests.tsx NoRequests).
 @Suite struct NoRequestsTests {
-  func gate(lidarr: Bool = true, requests: Bool = true, canRequest: Bool = true) -> RequestGate {
-    RequestGate(health: health(lidarr: lidarr, requests: requests), account: account(canRequest: canRequest))
+  func gate(manager: Bool = true, requests: Bool = true, canRequest: Bool = true) -> RequestGate {
+    RequestGate(health: health(manager: manager, requests: requests), account: account(canRequest: canRequest))
   }
 
   @Test func saysWhyRequestingIsntPossible() {
     #expect(NoRequests.of(gate(), admin: false) == .ask)
-    #expect(NoRequests.of(gate(lidarr: false, requests: false), admin: true) == .needsLidarr(admin: true))
-    // Without Lidarr that's the reason, whatever else is off.
-    #expect(NoRequests.of(gate(lidarr: false, requests: false, canRequest: false), admin: false) == .needsLidarr(admin: false))
+    #expect(NoRequests.of(gate(manager: false, requests: false), admin: true) == .needsManager(admin: true))
+    // Without Manager that's the reason, whatever else is off.
+    #expect(NoRequests.of(gate(manager: false, requests: false, canRequest: false), admin: false) == .needsManager(admin: false))
     #expect(NoRequests.of(gate(canRequest: false), admin: false) == .cantRequest(admin: false))
     #expect(NoRequests.of(gate(requests: false), admin: true) == .turnedOff(admin: true))
   }
 
   @Test func offersAnAdminTheWayToChangeItAndTellsAMemberWhoCan() {
     #expect(
-      NoRequests.needsLidarr(admin: true).line
-        == PageLines.Line("Requests need a Lidarr source.", "Add one, and you can ask Lidarr for albums you don’t have, right from Search."))
-    #expect(NoRequests.needsLidarr(admin: true).action == .init(title: "Add Lidarr", systemImage: "gearshape", destination: .settings(.sources)))
+      NoRequests.needsManager(admin: true).line
+        == PageLines.Line("Automatic searches need a library manager.", "Connect one in Sources or choose Save only in Accounts."))
+    #expect(NoRequests.needsManager(admin: true).action == .init(title: "Connect library manager", systemImage: "gearshape", destination: .settings(.sources)))
     #expect(
-      NoRequests.needsLidarr(admin: false).line
-        == PageLines.Line("Requests aren’t set up on this server.", "They need a Lidarr source, which an admin can add."))
-    #expect(NoRequests.needsLidarr(admin: false).action == nil)
-    #expect(NoRequests.turnedOff(admin: true).line.title == "Requests are turned off.")
+      NoRequests.needsManager(admin: false).line
+        == PageLines.Line("Automatic searches aren’t set up.", "An admin can connect a library manager or let you save albums for later."))
+    #expect(NoRequests.needsManager(admin: false).action == nil)
+    #expect(NoRequests.turnedOff(admin: true).line.title == "Automatic searches are off.")
     #expect(NoRequests.turnedOff(admin: true).action?.destination == .settings(.requests))
-    #expect(NoRequests.turnedOff(admin: false).line == PageLines.Line("Requests are turned off on this server.", "An admin can turn them on."))
+    #expect(NoRequests.turnedOff(admin: false).line == PageLines.Line("Automatic searches are off on this server.", "An admin can turn them on."))
     #expect(NoRequests.turnedOff(admin: false).action == nil)
-    #expect(NoRequests.cantRequest(admin: false).line == PageLines.Line("Your account can’t request albums.", "An admin can allow it."))
+    #expect(NoRequests.cantRequest(admin: false).line == PageLines.Line("Your wishlist is off.", "An admin can allow it."))
     #expect(NoRequests.cantRequest(admin: true).line.hint == "Allow it for yourself in Settings → Accounts.")
     #expect(NoRequests.cantRequest(admin: true).action == nil)
     #expect(NoRequests.ask.action == .init(title: "Search", systemImage: "magnifyingglass", destination: .search))
@@ -137,7 +137,7 @@ import Testing
   @Test func tellsAnAccountThatAsksFirstThatAnAdminApprovesEachRequest() {
     let gate = RequestGate(health: health(), account: account(requestAccess: .ask))
     #expect(NoRequests.of(gate, admin: false) == .askFirst)
-    #expect(NoRequests.askFirst.line.hint == "Search for it and press Request: once an admin approves it, it lands in your library when Lidarr finds it.")
+    #expect(NoRequests.askFirst.line.hint == "Find an album in Search and tap Add to wishlist. The library manager waits for admin approval before searching.")
     #expect(NoRequests.askFirst.action?.destination == .search)
   }
 }

@@ -1,10 +1,11 @@
 import type { Account, AccountRole, DeviceSetting, ListedAccount, RequestAccess, SessionInfo, SetupCode } from '@playarr/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { Copy, KeyRound, LogOut, Monitor, Pencil, Smartphone, Tablet, Trash, Tv, UserPlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { signOut } from '../lib/accounts';
+import { clearSession, signOut } from '../lib/accounts';
 import { forgetInvite, inviteFor, rememberInvite } from '../lib/invites';
-import { api, type AccountInput } from '../lib/api';
+import { api, ApiError, type AccountInput } from '../lib/api';
 import { plural } from '../lib/format';
 import { useAccountAction, useAccountList, useAccountSessions, useMe, useServerInfo, useSources } from '../lib/queries';
 import { toast } from '../lib/toast';
@@ -28,7 +29,7 @@ export function AccountsPanel() {
   return (
     <div>
       {me.role === 'admin' && <FirstSteps step="household" />}
-      <You me={me} />
+      <You key={me.id} me={me} />
       {me.role === 'admin' && <Everyone me={me} />}
     </div>
   );
@@ -48,6 +49,7 @@ function ClaimServer() {
 function You({ me }: { me: Account }) {
   const navigate = useNavigate();
   const [name, setName] = useState(me.name);
+  const [deleting, setDeleting] = useState(false);
   const rename = useAccountAction((n: string) => api.updateAccount(me.id, { name: n }), () => toast('Name saved'));
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -63,10 +65,58 @@ function You({ me }: { me: Account }) {
       </form>
       <h3 className="mt-6 mb-1 type-small text-muted">Signed in on</h3>
       <Devices accountId={me.id} />
-      <Button icon={<LogOut />} onClick={() => void signOut().then(() => navigate('/sign-in', { replace: true }))} className="mt-5">
-        Sign out on this device
-      </Button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button icon={<LogOut />} onClick={() => void signOut().then(() => navigate('/sign-in', { replace: true }))}>
+          Sign out on this device
+        </Button>
+        <Button icon={<Trash />} variant="ghost" onClick={() => setDeleting(true)}>Delete my account</Button>
+      </div>
+      {deleting && <DeleteMyAccount me={me} close={() => setDeleting(false)} />}
     </SettingsSection>
+  );
+}
+
+function DeleteMyAccount({ me, close }: { me: Account; close: () => void }) {
+  const navigate = useNavigate();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const remove = async () => {
+    if (!password || pending) return;
+    setPending(true);
+    setPassword('');
+    try {
+      await api.deleteMyAccount(me.id, password);
+      forgetInvite(me.id);
+      await clearSession(me.id);
+      navigate('/sign-in', { replace: true });
+    } catch (err) {
+      setPending(false);
+      setConfirm(false);
+      setError(err instanceof ApiError && err.status === 404 ? 'Ask an admin to update this server in Settings → Updates, then try again.' : (err as Error).message);
+    }
+  };
+  if (confirm) return (
+    <ConfirmDialog open title={`Delete @${me.username} permanently?`} confirmLabel="Delete" pending={pending} pendingLabel="Deleting…"
+      onClose={() => { if (!pending) close(); }} onConfirm={() => void remove()}>
+      This cannot be undone. Other accounts and the server’s music will stay.
+    </ConfirmDialog>
+  );
+  return (
+    <Dialog open title="Delete my account" onClose={close}>
+      <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (password) setConfirm(true); }}>
+        <p>Deleting @{me.username} permanently removes your listening history, mixes, Favorites, wishlist and playlists, including playlists you share.</p>
+        <p>You’ll be signed out everywhere. Offline copies may stay on your devices. Listening services will be disconnected, and data already sent to them stays with those services.</p>
+        {me.role === 'admin' && <p>Another admin must have a password. You can add or promote a trusted person under Accounts.</p>}
+        <TextField type="password" autoComplete="current-password" label="Current password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+        {error && <InlineError error={error} />}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" onClick={close}>Cancel</Button>
+          <Button type="submit" variant="danger" disabled={!password}>Delete my account</Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -128,18 +178,19 @@ const DEVICE_SETTINGS: { setting: DeviceSetting; label: string }[] = [
 /** How an account's requests go, as the form offers it; servers that predate requestAccess say only whether it may. */
 const accessOf = (a: Account): RequestAccess => a.requestAccess ?? (a.canRequest ? 'on' : 'off');
 
-/** The form's choices for requests: an admin's requests always go straight to Lidarr, so only a member asks first. */
+/** Only members can require approval. Save-only wishlists work without a library manager. */
 const REQUEST_ACCESS: { access: RequestAccess; label: string; membersOnly?: boolean }[] = [
-  { access: 'on', label: 'Can request albums' },
-  { access: 'ask', label: 'Asks an admin first: each request waits for approval', membersOnly: true },
-  { access: 'off', label: 'Can’t request albums' },
+  { access: 'on', label: 'Send additions to the library manager for search' },
+  { access: 'ask', label: 'Require admin approval before the library manager searches', membersOnly: true },
+  { access: 'wishlist', label: 'Save only on this server, without searches or approvals' },
+  { access: 'off', label: 'Can’t add to wishlist' },
 ];
 
-/** "sam · member · can request albums · Creative Commons · Playback locked" */
+/** "sam · member · wishlist searches · Creative Commons · Playback locked" */
 function summary(a: Account, sourceNames: Map<number, string>): string {
   const library = a.sources === null ? 'every source' : a.sources.length ? a.sources.map((id) => sourceNames.get(id) ?? `source ${id}`).join(', ') : 'no sources';
   const locked = DEVICE_SETTINGS.filter(({ setting }) => a.locked?.includes(setting)).map(({ label }) => label);
-  const requests = { on: 'can request albums', ask: 'requests need approval', off: '' }[accessOf(a)];
+  const requests = { on: 'wishlist searches', ask: 'wishlist needs approval', wishlist: 'save-only wishlist', off: '' }[accessOf(a)];
   return [a.username, a.role, requests, library, locked.length ? `${locked.join(' and ')} locked` : '']
     .filter(Boolean)
     .join(' · ');
@@ -165,7 +216,6 @@ function activity(a: ListedAccount): string {
 }
 
 function Everyone({ me }: { me: Account }) {
-  const navigate = useNavigate();
   const { data: accounts, error } = useAccountList();
   const { data: sourceList } = useSources();
   const [adding, setAdding] = useState(false);
@@ -181,7 +231,14 @@ function Everyone({ me }: { me: Account }) {
     setAdding(false);
     setCode(created);
   });
-  const update = useAccountAction(({ id, input }: { id: number; input: AccountInput }) => api.updateAccount(id, input), () => setEditing(null));
+  const client = useQueryClient();
+  const update = useAccountAction(({ id, input }: { id: number; input: AccountInput }) => api.updateAccount(id, input), (updated) => {
+    // A change of access can switch the active account between personal saves and managed searches.
+    if (updated.id === me.id && accessOf(updated) !== accessOf(me)) {
+      for (const key of ['health', 'requests', 'discover', 'discover-artist', 'recommendations']) void client.invalidateQueries({ queryKey: [key] });
+    }
+    setEditing(null);
+  });
   const reset = useAccountAction(
     (a: Account) => api.resetAccount(a.id).then((setup) => ({ account: a, setup })),
     (made) => {
@@ -195,7 +252,6 @@ function Everyone({ me }: { me: Account }) {
     (a: Account) => api.deleteAccount(a.id),
     () => {
       if (removing) forgetInvite(removing.id);
-      if (removing?.id === me.id) void signOut().then(() => navigate('/sign-in', { replace: true }));
       setRemoving(null);
     },
   );
@@ -206,18 +262,18 @@ function Everyone({ me }: { me: Account }) {
     copyLink(invite.link, `Copied ${a.name}’s invite link`, () => setCode({ account: a, setup: invite }));
   };
   /** An account's actions, in words (docs/design.md, Rows, menus and toasts): Remove last, after a line. */
-  const actionsFor = (a: Account): MenuEntry[] => [
-    { label: 'Edit', icon: Pencil, onSelect: () => setEditing(a) },
+  const actionsFor = (a: Account): MenuEntry[] => {
+    const actions: MenuEntry[] = [{ label: 'Edit', icon: Pencil, onSelect: () => setEditing(a) }];
     // Someone invited who never set up has no devices; their new code is beside them.
-    ...(a.hasPassword
-      ? [
-          { label: 'Devices', icon: Smartphone, onSelect: () => setDevices(a) },
-          { label: 'New setup code', icon: KeyRound, onSelect: () => setResetting(a) },
-        ]
-      : []),
-    DIVIDER,
-    { label: 'Remove', icon: Trash, onSelect: () => setRemoving(a) },
-  ];
+    if (a.hasPassword) {
+      actions.push(
+        { label: 'Devices', icon: Smartphone, onSelect: () => setDevices(a) },
+        { label: 'New setup code', icon: KeyRound, onSelect: () => setResetting(a) },
+      );
+    }
+    if (a.id !== me.id) actions.push(DIVIDER, { label: 'Remove', icon: Trash, onSelect: () => setRemoving(a) });
+    return actions;
+  };
 
   if (error) return <InlineError className="mt-12" error={error} />;
   if (!accounts) return LOADING;
@@ -372,7 +428,7 @@ function AccountForm({ account, submitLabel, busy, onSubmit }: { account?: Accou
         </label>
       </fieldset>
       <fieldset className="space-y-2">
-        <legend className="mb-1 type-small text-muted">Requests</legend>
+        <legend className="mb-1 type-small text-muted">Wishlist</legend>
         {REQUEST_ACCESS.filter((choice) => !choice.membersOnly || role === 'member').map((choice) => (
           <label key={choice.access} className="flex items-center gap-2 type-body text-paper">
             <input type="radio" name="requests" checked={requestAccess === choice.access} onChange={() => setAccess(choice.access)} className={check} />

@@ -1,11 +1,11 @@
 import type { Album, AlbumRef, Availability, DiscoverAlbum, DiscoverTrack } from '@playarr/shared';
-import { Binoculars, Check, Clock, Hourglass, LoaderCircle, Play, TriangleAlert } from 'lucide-react';
+import { BookmarkCheck, BookmarkPlus, Check, Clock, Hourglass, LoaderCircle, Play, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { cn } from '../lib/cn';
 import { formatTime, releaseKind } from '../lib/format';
 import { albumHref, artistHref, titleKey } from '../lib/links';
-import { useRequestAlbum, useRequests, useRequestsEnabled } from '../lib/queries';
+import { useRequestAlbum, useRequests, useRequestsEnabled, useWishlist } from '../lib/queries';
 import { useDelayedFlag } from '../lib/useDelayedFlag';
 import { useGrowingCover } from '../lib/viewTransitions';
 import { rowActionWords, RowAction } from './ActionRow';
@@ -32,20 +32,27 @@ export function RequestButton({
 }) {
   const request = useRequestAlbum();
   const navigate = useNavigate();
-  const requestsOn = useRequestsEnabled();
+  const { enabled: requestsOn, saveOnly, description } = useWishlist();
   // Finding an album can wait on MusicBrainz (about one request per second): say so after a moment.
-  const slow = useDelayedFlag(request.isPending, 2000);
+  const slow = useDelayedFlag(request.isPending && !saveOnly, 2000);
   const large = size === 'large';
   const stop = (fn: () => void) => (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     fn();
   };
-  const ask = stop(() => request.mutate(album));
-  const waitingForApproval = useWaitingForApproval(album);
+  const ask = stop(() => request.mutate({ ref: album, saveOnly }));
+  const entry = usePersonalEntry(album);
   const { state, progress, message, albumId } = availability;
   // Asked for, and waiting for an admin's answer: nothing to press until then (unless it arrived anyway).
-  if (waitingForApproval && !request.isPending && state !== 'available') {
+  if (entry?.wishlistOnly && state !== 'available') {
+    return (
+      <StatusBadge icon={<BookmarkCheck />} title="Saved to your wishlist" wordsClassName={large ? rowActionWords : undefined} className={className}>
+        On wishlist
+      </StatusBadge>
+    );
+  }
+  if (entry?.approval === 'waiting' && !request.isPending && state !== 'available') {
     return (
       <StatusBadge
         icon={<Hourglass />}
@@ -57,40 +64,40 @@ export function RequestButton({
       </StatusBadge>
     );
   }
-  // Without Lidarr, or with requests off in Settings, nothing can be asked for: hide every button that would.
-  // Progress on earlier requests still shows, and "In library" still links to the album.
+  // A disabled wishlist still shows progress on earlier additions.
   if (!requestsOn && !request.isPending && (state === 'none' || state === 'waiting' || state === 'failed')) return null;
 
-  const lookingUp = 'Finding this album on MusicBrainz, which answers about one request per second';
+  const lookingUp = 'Finding this album on MusicBrainz';
+  const addLabel = 'Add to wishlist';
   // Asking (again): a small button in a card (Request is the card's main action, Try again isn't), the page's own
   // action in a partial album's row (named by its words).
-  const offer = (label: string, icon: ReactNode, title?: string) =>
+  const offer = (label: string, icon: ReactNode, title = description) =>
     large ? (
       <RowAction
         icon={icon}
         onClick={ask}
         title={request.isPending ? (slow ? lookingUp : undefined) : title}
         pending={request.isPending}
-        pendingLabel={slow ? 'Looking up…' : 'Requesting…'}
+        pendingLabel={slow ? 'Looking up…' : 'Adding…'}
         className={className}
       >
         {label}
       </RowAction>
     ) : (
-      <Button size="small" variant={label === 'Request' ? 'primary' : 'secondary'} icon={icon} onClick={ask} title={title} className={className}>
+      <Button size="small" variant={label === addLabel ? 'primary' : 'secondary'} icon={icon} onClick={ask} title={title} className={cn('px-2.5', className)}>
         {label}
       </Button>
     );
 
   if (request.isPending) {
-    if (large) return offer('Request the rest', <Binoculars />);
+    if (large) return offer(addLabel, <BookmarkPlus />);
     return (
       <StatusBadge
         icon={<LoaderCircle className="animate-spin" />}
         title={slow ? lookingUp : undefined}
         className={cn('border-line text-paper-dim', className)}
       >
-        {slow ? 'Looking up…' : 'Requesting…'}
+        {slow ? 'Looking up…' : 'Adding…'}
       </StatusBadge>
     );
   }
@@ -112,8 +119,8 @@ export function RequestButton({
           {total ? `${have}/${total}` : `${have} here`}
         </Button>
         {requestsOn && (
-          <Button size="small" variant="primary" icon={<Binoculars />} title="Request the whole album" onClick={ask}>
-            Request
+          <Button size="small" variant="primary" icon={<BookmarkPlus />} title={description} labelClassName="sr-only" onClick={ask}>
+            {addLabel}
           </Button>
         )}
       </span>
@@ -159,24 +166,20 @@ export function RequestButton({
         </StatusBadge>
       );
     case 'waiting':
-      return offer('Try again', <Clock />, message);
     case 'failed':
-      return offer('Try again', <TriangleAlert className="text-danger" />, message);
+      if (saveOnly) return offer(addLabel, <BookmarkPlus />);
+      return offer('Try again', state === 'waiting' ? <Clock /> : <TriangleAlert className="text-danger" />, message);
     default:
-      return large ? offer('Request the rest', <Binoculars />) : offer('Request', <Binoculars />);
+      return offer(addLabel, <BookmarkPlus />);
   }
 }
 
-/**
- * Whether the account asked for this album and the request waits for an admin's answer. Search and artist pages know
- * nothing of it (to anyone else the album is still to be asked for), so it's found in the account's own requests: by
- * release group, or by artist and title for an album known only by name.
- */
-function useWaitingForApproval(album: AlbumRef): boolean {
+/** Search results lack the account's private saves and pending approvals. Match those against its wishlist. */
+function usePersonalEntry(album: AlbumRef) {
   const { data: requests } = useRequests();
-  return !!requests?.some(
+  return requests?.find(
     (r) =>
-      r.approval === 'waiting' &&
+      (r.wishlistOnly || r.approval === 'waiting') &&
       r.mine !== false &&
       ((album.mbid !== undefined && r.mbid === album.mbid) ||
         (titleKey(r.artistName) === titleKey(album.artistName) && titleKey(r.title) === titleKey(album.albumTitle))),
@@ -336,11 +339,11 @@ export function RequestsPill({ count }: { count: number }) {
   if (!count) return null;
   return (
     <Link
-      to="/requests"
+      to="/wishlist"
       className="inline-flex items-center gap-2 rounded-full border border-accent/40 px-3 py-1.5 type-badge text-accent transition hover:bg-accent/10"
     >
       <LoaderCircle className="size-3 animate-spin [animation-duration:2.5s]" />
-      {count} {count === 1 ? 'request' : 'requests'} in progress
+      Wishlist · {count} in progress
     </Link>
   );
 }
@@ -367,12 +370,12 @@ export function useRestRequest(album: Album | undefined): { album: AlbumRef; ava
   );
   const availability = request?.availability ?? { state: 'none' as const };
   if (availability.state === 'available') return null;
-  // Without Lidarr, or with requests off: nothing to offer, though an earlier request still shows how it's going.
+  // A disabled wishlist still shows the progress of earlier additions.
   if (!requestsOn && (availability.state === 'none' || availability.state === 'waiting' || availability.state === 'failed')) return null;
   return { album: { ...(album.mbid ? { mbid: album.mbid } : {}), artistName: album.artistName, albumTitle: album.title }, availability };
 }
 
-/** Only some of a library album is here: ask Lidarr for the whole of it, then show how that's going (in a card). */
+/** Only some of a library album is here: add the album to the wishlist, then show how that's going (in a card). */
 export function RequestRest({ album, className }: { album: Album; className?: string }) {
   const rest = useRestRequest(album);
   return rest && <RequestButton album={rest.album} availability={rest.availability} className={className} />;

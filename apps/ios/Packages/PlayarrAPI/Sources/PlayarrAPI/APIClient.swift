@@ -126,6 +126,7 @@ public actor APIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         // The server's guard against other sites; Bearer requests are exempt, but it costs nothing.
         request.setValue("1", forHTTPHeaderField: "X-Playarr")
+        request.setValue("2", forHTTPHeaderField: "X-Playarr-API")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body = try endpoint.bodyData() {
             request.httpBody = body

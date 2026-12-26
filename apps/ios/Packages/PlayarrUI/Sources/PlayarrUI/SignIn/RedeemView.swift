@@ -29,6 +29,7 @@ struct RedeemView: View {
             }
             Button(model.busy ? "Signing in…" : "Set password and sign in") { Task { if await model.redeem(code: code, password: password) { onDone() } } }
                 .disabled(model.busy || code.isEmpty || password.isEmpty || password != confirm)
+            HelpAndPrivacySection()
         }
         .navigationTitle("Set your password")
     }

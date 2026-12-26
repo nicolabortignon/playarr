@@ -43,6 +43,7 @@ Configuration comes from environment variables, validated with zod in `apps/serv
 | `LIDARR_URL`, `LIDARR_API_KEY` | unset | Seed the Lidarr source once; Settings → Sources owns it afterwards (see [sources-and-catalog.md](sources-and-catalog.md)) |
 | `MEDIA_SOURCE`, `PATH_MAP` | `none`, empty | How Lidarr's files are read (`local`, `ssh`, `sftp`), and `lidarrPrefix=playarrPrefix` pairs |
 | `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_PASSWORD`, `SSH_PRIVATE_KEY_PATH` | | For `MEDIA_SOURCE=ssh/sftp`, and for `pnpm deploy:nas` |
+| `LOCAL_FOLDERS_ONLY` | `off` | `on` allows only physical folders under explicit `FOLDER_ROOTS`. The server refuses incompatible existing sources before connecting to them. Public metadata lookups remain available. See [the isolated installation](../ios/app-review.md#install-on-the-nas). |
 | `FOLDER_ROOTS` | `/` | Where folder sources may live; the image sets `/host` |
 | `ANALYSIS`, `FFMPEG_PATH`, `FPCALC_PATH`, `RCLONE_PATH` | `on`, tool names | Analysis on/off and the external tools |
 | `LIBRARY_REFRESH_MINUTES` | `10` | Catalog sync interval |

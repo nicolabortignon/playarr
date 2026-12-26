@@ -48,6 +48,9 @@ export async function requireCanRequest(req: FastifyRequest, reply: FastifyReply
   if (!canRequest(req)) return reply.code(403).send({ error: 'Your account can’t request albums' });
 }
 
+/** Only the signed-in account decides this. A client cannot opt out in its request body. */
+export const wishlistOnly = (req: FastifyRequest): boolean => req.auth?.account.requestAccess === 'wishlist';
+
 /** The account's requests wait for an admin to approve them (Settings → Accounts: "Asks an admin first"). */
 export const requestsWaitForApproval = (req: FastifyRequest): boolean => !!req.auth && !req.auth.setup && req.auth.account.requestAccess === 'ask';
 

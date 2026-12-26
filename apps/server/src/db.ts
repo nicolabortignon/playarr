@@ -344,6 +344,16 @@ const MIGRATIONS: Migration[] = [
      WHERE requested_by IN (SELECT id FROM accounts);`,
   // Sending plays to Last.fm, as to ListenBrainz: NULL waiting, 1 sent, 2 not to be sent.
   `ALTER TABLE plays ADD COLUMN lastfm INTEGER;`,
+  // Private wishes are separate from shared requests so no approval, poll or retry can start a search.
+  `ALTER TABLE accounts ADD COLUMN wishlist_only INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE album_wishlist (
+     account_id   INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+     id           TEXT NOT NULL,
+     title        TEXT NOT NULL,
+     artist_name  TEXT NOT NULL,
+     requested_at TEXT NOT NULL,
+     PRIMARY KEY (account_id, id)
+   );`,
 ];
 
 /** How many copies made before migrations are kept in `backups/`: the newest. */

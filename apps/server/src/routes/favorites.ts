@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { accountId, libraryOf } from '../accounts/rights.ts';
+import { accountId, libraryOf, wishlistOnly } from '../accounts/rights.ts';
 import type { Recommendations } from '../discover/recommendations.ts';
 import type { Favorites } from '../favorites.ts';
 import type { Library } from '../library/library.ts';
@@ -27,7 +27,7 @@ export function favoriteRoutes(
       reply.raw.once('close', () => !reply.raw.writableFinished && ctrl.abort());
       try {
         const viewer = { account: accountId(req), library: libraryOf(library, req) };
-        return await recommendations.forFavorites(viewer, Number(req.query.variant) || 0, ctrl.signal);
+        return await recommendations.forFavorites(viewer, Number(req.query.variant) || 0, ctrl.signal, wishlistOnly(req));
       } catch (err) {
         return reply.code(502).send({ error: (err as Error).message });
       }

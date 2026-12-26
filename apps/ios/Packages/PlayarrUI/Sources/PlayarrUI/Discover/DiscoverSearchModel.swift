@@ -1,7 +1,7 @@
 import Observation
 import PlayarrAPI
 
-/// Search's "Not in your library": what MusicBrainz, Lidarr and Deezer know matching the query, asked 450 ms after
+/// Search's "Not in your library": what MusicBrainz, Manager and Deezer know matching the query, asked 450 ms after
 /// the typing stops and from 2 characters (Search.tsx DiscoverSection, useDiscover). Albums already playable and
 /// artists already in the library are left out: they're in the results above.
 @MainActor @Observable

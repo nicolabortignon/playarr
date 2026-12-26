@@ -2,7 +2,7 @@ import Foundation
 import PlayarrAPI
 import Synchronization
 
-/// The demo library with Lidarr and one album to request (`-UITestsRequests`): what the requesting UI test runs
+/// The demo library with Manager and one album to request (`-UITestsRequests`): what the requesting UI test runs
 /// against, with no server. "Heligoland" isn't in the library and is found by Discover. As a member who may request,
 /// it's searching once requested and in the library from the second look at the requests on, ready to play until
 /// Requests has shown it. As a member who asks first (`-UITestsRequests asks-first`), it waits for approval, an admin
@@ -11,10 +11,12 @@ import Synchronization
 public final class DemoRequestsAPI: APISending, Sendable {
   /// Who the demo is signed in as, and so how its requests go.
   public enum Asker: String, Sendable, CaseIterable {
-    /// A member whose requests go straight to Lidarr.
+    /// A member whose requests go straight to Manager.
     case member
     /// A member whose requests wait for an admin's approval.
     case asksFirst = "asks-first"
+    /// A personal wishlist with no manager connected.
+    case wishlist
     /// An admin, who answers everyone's requests.
     case admin
 
@@ -30,6 +32,8 @@ public final class DemoRequestsAPI: APISending, Sendable {
         Account(id: 2, username: "tester", name: "Tester", role: .member, canRequest: true, requestAccess: .on, sources: nil, hasPassword: true)
       case .asksFirst:
         Account(id: 2, username: "tester", name: "Tester", role: .member, canRequest: true, requestAccess: .ask, sources: nil, hasPassword: true)
+      case .wishlist:
+        Account(id: 2, username: "tester", name: "Tester", role: .member, canRequest: true, requestAccess: .wishlist, sources: nil, hasPassword: true)
       case .admin:
         Account(id: 1, username: "nicola", name: "Nicola", role: .admin, canRequest: true, requestAccess: .on, sources: nil, hasPassword: true)
       }
@@ -41,14 +45,14 @@ public final class DemoRequestsAPI: APISending, Sendable {
   static let album = AlbumRef(mbid: "rg-heligoland", artistName: "Massive Attack", albumTitle: "Heligoland")
   static let declined = AlbumRef(mbid: "rg-blue-lines", artistName: "Massive Attack", albumTitle: "Blue Lines")
 
-  private enum Status { case waiting, approved, declined }
+  private enum Status { case waiting, approved, declined, saved }
 
   private struct State {
     /// Heligoland's request: none until asked for (on an admin's demo, Sam's waits from the start).
     var status: Status?
     /// The demo's own account asked for it (Sam's alone doesn't make it the admin's).
     var mine = false
-    /// Looks at the requests since it went to Lidarr, or since it started waiting.
+    /// Looks at the requests since it went to Manager, or since it started waiting.
     var looks = 0
     /// Blue Lines' declined request is still on the list (asks-first only).
     var declined = false
@@ -71,11 +75,13 @@ public final class DemoRequestsAPI: APISending, Sendable {
   }
 
   private func answer(_ method: HTTPMethod, _ path: String, body: Data?) -> (any Encodable & Sendable)? {
-    let heligoland = "/api/requests/\(Self.album.mbid ?? "")"
+    let additions = asker == .wishlist ? "/api/wishlist" : "/api/requests"
+    let heligoland = "\(additions)/\(Self.album.mbid ?? "")"
     switch (method, path) {
     case (.get, "/api/health"):
       var health = Demo.health
-      health.lidarr = HealthStatus.Lidarr(ok: true, version: "2.9")
+      health.manager = asker == .wishlist ? nil : HealthStatus.Manager(ok: true, version: "2.9")
+      health.wishlistOnly = asker == .wishlist
       health.requests = true
       return health
     case (.get, "/api/auth/me"):
@@ -87,10 +93,12 @@ public final class DemoRequestsAPI: APISending, Sendable {
         mbid: Self.album.mbid ?? "", title: Self.album.albumTitle, artistName: Self.album.artistName, artistMbid: "art-1",
         year: 2010, type: "Album", secondaryTypes: [], availability: state.withLock { Self.discovered($0) })
       return DiscoverResults(artists: [], albums: [album], tracks: [])
-    case (.post, "/api/requests"):
+    case (.post, additions):
       return state.withLock { state in
         // An admin's request sends one waiting for approval on; a member's who asks first waits as Sam's would.
-        if state.status != .approved {
+        if asker == .wishlist {
+          state.status = .saved
+        } else if state.status != .approved {
           state.status = asker == .asksFirst ? .waiting : .approved
           state.looks = 0
         }
@@ -156,6 +164,10 @@ public final class DemoRequestsAPI: APISending, Sendable {
     let availability: Availability
     let approval: RequestApproval?
     switch state.status {
+    case .saved:
+      return AlbumRequest(
+        wishlistOnly: true, mbid: mbid, title: Self.album.albumTitle, artistName: Self.album.artistName, requestedAt: Demo.when,
+        availability: Availability(state: .waiting, message: "Saved to wishlist"), mine: true)
     case .waiting:
       availability = Availability(state: .waiting, message: "Waiting for approval")
       approval = .waiting
@@ -177,7 +189,7 @@ public final class DemoRequestsAPI: APISending, Sendable {
   /// A 204: `NoContent` decodes from it.
   private struct NoBody: Encodable, Sendable {}
 
-  /// What Discover says of Heligoland: only a request that went to Lidarr counts (to everyone else, one waiting for
+  /// What Discover says of Heligoland: only a request that went to Manager counts (to everyone else, one waiting for
   /// approval is still to be asked for).
   private static func discovered(_ state: State) -> Availability {
     guard state.status == .approved else { return Availability(state: .noneValue) }

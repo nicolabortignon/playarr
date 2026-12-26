@@ -1,7 +1,7 @@
 import PlayarrAPI
 import SwiftUI
 
-/// "Request the rest" on an album page: only some of the album is here, so ask Lidarr for the whole of it, then show
+/// "Add to wishlist" on an album page: only some of the album is here, so ask Manager for the whole of it, then show
 /// how that's going (components/Discover.tsx RequestRest). The album's own action in its action row.
 public struct RequestRestButton: View {
   let album: Album

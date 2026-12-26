@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adHocSignings, APP_GROUP, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutCarPlay, withoutSiri } from './release.mjs';
+import { adHocSignings, APP_GROUP, checkReviewer, exportOptions, marketingVersionIn, reviewerProblems, uploadNeeded, whatsNew, withMarketingVersion, withoutAppGroup, withoutCarPlay, withoutSiri } from './release.mjs';
 
 test('whatsNew lists the commit subjects, without merges', () => {
   assert.equal(
@@ -77,15 +77,73 @@ test('marketingVersionIn and withMarketingVersion read and set MARKETING_VERSION
   assert.throws(() => marketingVersionIn('CURRENT_PROJECT_VERSION = 1\n'), /no MARKETING_VERSION/);
 });
 
-test('reviewerProblems wants a member with no requests, one source and some albums', () => {
-  const server = { setup: false };
-  const reviewer = { username: 'reviewer', role: 'member', canRequest: false, sources: [2] };
-  assert.deepEqual(reviewerProblems(server, reviewer, [{ id: 1 }]), []);
-  assert.deepEqual(reviewerProblems({ setup: true }, { ...reviewer, role: 'admin', canRequest: true, sources: null }, []), [
-    'the server is still in setup mode',
-    'the demo account is an admin; it must be a member',
-    'the demo account may request albums; turn that off in Settings → Accounts',
-    'the demo account hears every source; give it only the Creative Commons folder',
-    'the demo account sees no albums',
-  ]);
+const server = { id: 'dedicated', setup: false };
+const account = { role: 'member', canRequest: true, requestAccess: 'wishlist', sources: [2] };
+const folder = { id: 2, kind: 'folder', name: 'Creative Commons', enabled: true, writable: false };
+const health = { wishlistOnly: true, requests: true };
+const albums = ['Cylinders', 'Shot Down', 'Neon Nights'].map((title, i) => ({ id: i + 1, title, trackCount: 2 }));
+const env = {
+  REVIEW_SERVER_URL: 'https://demo.example.com/', REVIEW_SERVER_ID: server.id,
+  REVIEW_USERNAME: 'listener', REVIEW_PASSWORD: 'listener-password', REVIEW_ADMIN_USERNAME: 'operator', REVIEW_ADMIN_PASSWORD: 'operator-password',
+};
+
+test('both review roles need a private wishlist and a dedicated licensed library', () => {
+  assert.deepEqual(reviewerProblems(account, 'member', [folder], health, albums), []);
+  assert.deepEqual(reviewerProblems({ ...account, role: 'admin', sources: null }, 'admin', [folder], health, albums), []);
+  for (const sources of [[], [folder, { ...folder, id: 3 }], [{ ...folder, kind: 'manager' }], [{ ...folder, id: 3 }]]) {
+    assert.ok(reviewerProblems(account, 'member', sources, health, albums).length);
+  }
+  for (const access of ['off', 'ask', 'on']) {
+    assert.ok(reviewerProblems({ ...account, requestAccess: access }, 'member', [folder], health, albums).length);
+  }
+  assert.ok(reviewerProblems({ ...account, sources: null }, 'member', [folder], health, []).length);
+  assert.ok(reviewerProblems({ ...account, role: 'admin' }, 'admin', [{ ...folder, writable: true }], health, albums).length);
+});
+
+test('a wrong server id or invalid URL never receives review credentials', async () => {
+  const getServer = async (url, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.body, undefined);
+    return Response.json({ ...server, id: 'other' });
+  };
+  await assert.rejects(checkReviewer(env, getServer), /ID does not match/);
+  await assert.rejects(checkReviewer({ ...env, REVIEW_SERVER_URL: 'http://example.com' }, getServer), /HTTPS/);
+  await assert.rejects(checkReviewer({ ...env, REVIEW_SERVER_URL: 'https://user:password@example.com' }, getServer), /HTTPS/);
+});
+
+test('review checks use only read endpoints between sign-in and sign-out, including on failure', async () => {
+  for (const fail of ['none', 'wishlist', 'audio', 'lyrics']) {
+    const signedOut = [];
+    const send = async (url, options) => {
+      const { pathname } = new URL(url);
+      assert.equal(options.headers['X-Playarr-API'], '2');
+      const admin = options.headers.Authorization === 'Bearer admin';
+      if (pathname === '/api/auth/sign-in') {
+        const role = JSON.parse(options.body).username === env.REVIEW_USERNAME ? 'member' : 'admin';
+        return Response.json({ token: role, account: { ...account, role } });
+      }
+      if (pathname === '/api/auth/sign-out') {
+        signedOut.push(options.headers.Authorization);
+        return new Response(null, { status: 204 });
+      }
+      assert.equal(options.method, 'GET');
+      if (pathname === '/api/server') return Response.json(server);
+      if (pathname === '/api/settings/sources') return Response.json({ sources: [folder] });
+      if (pathname === '/api/albums') return Response.json(albums);
+      if (pathname === '/api/health') return Response.json(health);
+      if (pathname === '/api/wishlist') return Response.json([], { status: admin && fail === 'wishlist' ? 403 : 200 });
+      if (pathname === '/api/albums/2') return Response.json({ tracks: [{ id: 6, fileId: 9, title: 'Shot Down' }] });
+      if (pathname === '/stream/9') {
+        assert.equal(options.headers.Range, 'bytes=0-4095');
+        return new Response(new Uint8Array(4096), { status: admin && fail === 'audio' ? 200 : 206,
+          headers: { 'content-type': 'audio/mpeg', 'content-range': 'bytes 0-4095/9000' } });
+      }
+      if (pathname === '/api/tracks/6/lyrics') return Response.json({ lyrics: admin && fail === 'lyrics' ? null : { source: 'file', synced: [{}] } });
+      throw new Error(pathname);
+    };
+    if (fail !== 'none') await assert.rejects(checkReviewer(env, send), /403|byte ranges|timed lyrics/);
+    else await checkReviewer(env, send);
+    assert.deepEqual(signedOut, ['Bearer member', 'Bearer admin']);
+  }
 });

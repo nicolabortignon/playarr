@@ -27,8 +27,8 @@ func account(canRequest: Bool = true, role: AccountRole = .member, requestAccess
   Account(id: 2, username: "sam", name: "Sam", role: role, canRequest: canRequest, requestAccess: requestAccess, sources: nil, hasPassword: true)
 }
 
-func health(lidarr: Bool = true, requests: Bool = true) -> HealthStatus {
-  HealthStatus(ok: true, lidarr: lidarr ? .init(ok: true, version: "2.9") : nil, media: .init(source: .local, ok: true), requests: requests)
+func health(manager: Bool = true, requests: Bool = true) -> HealthStatus {
+  HealthStatus(ok: true, manager: manager ? .init(ok: true, version: "2.9") : nil, media: .init(source: .local, ok: true), requests: requests)
 }
 
 func album(id: Int = 70, title: String = "Mezzanine", mbid: String? = nil, type: String = "Album", have: Int = 11, total: Int = 11, mayBeIncomplete: Bool? = nil) -> Album {

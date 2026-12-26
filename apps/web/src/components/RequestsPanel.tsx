@@ -9,9 +9,9 @@ import { AwayNotice, SettingsSection, Switch } from './SettingsControls';
 import { InlineError } from './States';
 import { fieldClass, TextField } from './TextField';
 
-const DEFAULT_LABEL = 'Lidarr’s default';
+const DEFAULT_LABEL = 'Library manager default';
 
-/** Settings → Requests: whether people can request albums, and what Lidarr does with them. For everyone. */
+/** Settings → Wishlist controls searches. Save-only lists are an account setting. */
 export function RequestsPanel() {
   const { data, error, refetch, isFetching } = useRequestSettings();
   const save = useSaveRequestSettings();
@@ -23,10 +23,14 @@ export function RequestsPanel() {
   if (error && !data) return <InlineError error={error} onRetry={() => void refetch()} retrying={isFetching} />;
   if (!data) return <PanelSkeleton />;
 
-  if (!data.lidarr) {
+  if (!data.manager) {
     return (
       <p className="max-w-prose type-body text-paper-dim">
-        Requests need a Lidarr source. You can add one in{' '}
+        Choose a save-only wishlist in{' '}
+        <Link to="/settings/accounts" className="text-accent hover:underline">
+          Accounts
+        </Link>{' '}
+        to keep albums on this server. For automatic searches, connect a library manager in{' '}
         <Link to="/settings/sources" className="text-accent hover:underline">
           Sources
         </Link>
@@ -37,17 +41,17 @@ export function RequestsPanel() {
 
   return (
     <div>
-      <SettingsSection title="Requests">
+      <SettingsSection title="Wishlist searches" description="Choose how each account uses its wishlist in Settings → Accounts. Save-only lists work even when searches are off.">
         <div className="divide-y divide-line">
           <Switch
-            label="Let people request albums"
-            description="Off hides every Request button, for everyone, and Playarr refuses new requests."
+            label="Send wishlist additions to the library manager"
+            description="Turn this off to stop new additions from accounts that use the library manager, including those that need approval."
             checked={data.enabled}
             onChange={(enabled) => change({ enabled })}
           />
           <Switch
-            label="Search for an album as soon as it’s requested"
-            description="Off only adds the album to Lidarr as wanted, and Lidarr searches for it on its own schedule."
+            label="Search as soon as an album reaches the library manager"
+            description="When this is off, the library manager marks the album as wanted and searches on its own schedule."
             checked={data.searchOnAdd}
             onChange={(searchOnAdd) => change({ searchOnAdd })}
           />
@@ -56,7 +60,7 @@ export function RequestsPanel() {
 
       <SettingsSection
         title="Where new artists go"
-        description="When a request brings in an artist Lidarr doesn’t have yet, it’s added with these. Artists already in Lidarr keep their own."
+        description="The library manager uses these settings for new artists. Existing artists keep their settings."
       >
         <Destination info={data} onChange={change} retry={() => void refetch()} retrying={isFetching} />
       </SettingsSection>
@@ -78,7 +82,7 @@ function Destination({
   if (!info.options) {
     return (
       <InlineError error={info.error} onRetry={retry} retrying={retrying}>
-        Couldn’t get the choices from Lidarr
+        Couldn’t get the choices from the library manager
       </InlineError>
     );
   }
@@ -125,7 +129,7 @@ function SelectField<T extends string | number>({
   options: { value: T; label: string }[];
   onChange: (v: T | undefined) => void;
 }) {
-  // A choice Lidarr no longer has still shows, so it's clear why the default is used.
+  // A choice the library manager no longer has still shows, so it's clear why the default is used.
   const missing = value !== undefined && !options.some((o) => o.value === value);
   return (
     <TextField label={label}>
@@ -140,7 +144,7 @@ function SelectField<T extends string | number>({
           className={cn(fieldClass, 'appearance-none truncate pr-9')}
         >
           <option value="">{DEFAULT_LABEL}</option>
-          {missing && <option value={String(value)}>{`${typeof value === 'number' ? `#${value}` : value} (no longer in Lidarr)`}</option>}
+          {missing && <option value={String(value)}>{`${typeof value === 'number' ? `#${value}` : value} (no longer in the library manager)`}</option>}
           {options.map((o) => (
             <option key={o.value} value={String(o.value)}>
               {o.label}

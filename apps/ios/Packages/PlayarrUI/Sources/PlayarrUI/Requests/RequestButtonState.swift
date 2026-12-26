@@ -1,33 +1,40 @@
 import PlayarrAPI
 
 /// What a Request button shows for an album that may not be in the library yet: one control for every state,
-/// Request → Requesting… (→ Pending, while an admin hasn't approved it) → Searching → 42% → Importing → In library
+/// Request → Adding… (→ Pending, while an admin hasn't approved it) → Searching → 42% → Importing → In library
 /// (components/Discover.tsx, RequestButton). Pending verbs end with an ellipsis, and every retry is "Try again"
 /// (docs/design.md, "Words").
 public enum RequestButtonState: Equatable, Sendable {
-  /// Nothing can be asked for (no Lidarr, requests off, or the account may not request) and nothing is on its way.
+  /// Nothing can be asked for (no Manager, requests off, or the account may not request) and nothing is on its way.
   case hidden
   /// Asking the server; `slow` after 2 s ("Looking up…").
   case requesting(slow: Bool)
   /// The account asked for it, and an admin hasn't answered yet: nothing to press until then ("Pending").
   case awaitingApproval
+  /// Saved to the account's list without starting a search or waiting for approval.
+  case saved
   /// Some of its songs are here: "3/12" (or "3 here") opening the album, and Request for the rest when allowed.
   case partial(count: String, summary: String, albumId: Int?, canRequest: Bool)
   case request
   case searching(message: String?)
   case downloading(percent: Int, message: String?)
   case importing(message: String?)
-  /// Monitored in Lidarr, nothing found yet: ask Lidarr to search again.
+  /// Monitored in Manager, nothing found yet: ask Manager to search again.
   case searchAgain(message: String?)
   case retry(message: String?)
   case inLibrary(albumId: Int?)
 
-  /// `awaitingApproval`: the account's own request for it waits for an admin (`RequestsModel.awaitsApproval(_:)`), which
-  /// the album's availability doesn't say (to anyone else it's still to be asked for).
-  public static func make(_ availability: Availability, allowed: Bool, pending: PendingRequest?, awaitingApproval: Bool = false) -> RequestButtonState {
-    if let pending { return .requesting(slow: pending == .lookingUp) }
+  /// The account's own list knows what's saved or waiting for approval, even when Search doesn't.
+  public static func make(
+    _ availability: Availability, allowed: Bool, pending: PendingRequest?, awaitingApproval: Bool = false,
+    wishlistOnly: Bool = false, saved: Bool = false
+  ) -> RequestButtonState {
+    if let pending { return .requesting(slow: !wishlistOnly && pending == .lookingUp) }
+    if saved && availability.state != .available { return .saved }
+    // Search results may describe a different account's automated search. A personal wishlist is independent.
+    if wishlistOnly && availability.state != .available && availability.state != .partial { return allowed ? .request : .hidden }
     // Unless the album arrived anyway (from a folder, say): then it's in the library.
-    if awaitingApproval, availability.state != .available { return .awaitingApproval }
+    if !wishlistOnly, awaitingApproval, availability.state != .available { return .awaitingApproval }
     switch availability.state {
     case .available:
       return .inLibrary(albumId: availability.albumId)
@@ -57,10 +64,11 @@ public enum RequestButtonState: Equatable, Sendable {
   public var label: String {
     switch self {
     case .hidden: ""
-    case .requesting(let slow): slow ? "Looking up…" : "Requesting…"
+    case .requesting(let slow): slow ? "Looking up…" : "Adding…"
     case .awaitingApproval: "Pending"
+    case .saved: "Saved"
     case .partial(let count, _, _, _): count
-    case .request: "Request"
+    case .request: "Add to wishlist"
     case .searching: "Searching"
     case .downloading(let percent, _): "\(percent)%"
     case .importing: "Importing"
@@ -69,14 +77,12 @@ public enum RequestButtonState: Equatable, Sendable {
     }
   }
 
-  /// The words as a partly-here album's own action in its action row, where what's asked for is the rest of it.
-  public var restLabel: String { self == .request ? "Request the rest" : label }
-
-  /// The web's tooltip: Lidarr's message, or why it's slow.
+  /// The web's tooltip: Manager's message, or why it's slow.
   public var help: String? {
     switch self {
     case .requesting(true): "Finding this album on MusicBrainz, which answers about one request per second"
     case .awaitingApproval: "Waiting for an admin to approve it"
+    case .saved: "Saved to your wishlist"
     case .partial(_, let summary, _, _): summary
     case .searching(let message), .importing(let message), .searchAgain(let message), .retry(let message): message
     case .downloading(_, let message): message
@@ -84,7 +90,7 @@ public enum RequestButtonState: Equatable, Sendable {
     }
   }
 
-  /// Pressing it asks Lidarr for the album (the partial state's second button does too).
+  /// Pressing it asks Manager for the album (the partial state's second button does too).
   public var asks: Bool {
     switch self {
     case .request, .searchAgain, .retry: true

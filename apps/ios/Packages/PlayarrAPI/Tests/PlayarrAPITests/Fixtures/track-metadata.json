@@ -22,9 +22,9 @@
       "playing": true,
       "source": {
         "id": 1,
-        "name": "Lidarr",
-        "kind": "lidarr",
-        "location": "Lidarr"
+        "name": "Library manager",
+        "kind": "manager",
+        "location": "Library manager"
       },
       "path": "/music/Massive Attack/Mezzanine/01.flac",
       "size": 40000000,

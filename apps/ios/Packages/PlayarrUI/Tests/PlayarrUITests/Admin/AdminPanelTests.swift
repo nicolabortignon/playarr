@@ -11,7 +11,7 @@ import Testing
     #expect(titles(groups) == ["This device", "Server"])
     #expect(groups[0].panels == [.playback, .appearance])
     #expect(groups[0].note == "These settings are for this device.")
-    #expect(groups[1].panels.map(\.title) == ["Sources", "Accounts", "Away from home", "Made for you", "Analysis", "Requests", "Updates"])
+    #expect(groups[1].panels.map(\.title) == ["Sources", "Accounts", "Away from home", "Made for you", "Analysis", "Wishlist", "Updates"])
     #expect(groups[1].note == "These settings apply to everyone.")
   }
 

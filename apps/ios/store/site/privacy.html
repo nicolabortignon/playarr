@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0e0c">
+  <meta name="description" content="How Playarr uses your chosen server, stores downloads, handles optional music services and lets you manage your data.">
+  <link rel="canonical" href="https://tracklist.me/privacy">
+  <title>Playarr privacy policy for iPhone and iPad</title>
+  <link rel="icon" href="/playarr-site/assets/playarr.png">
+  <link rel="apple-touch-icon" href="/playarr-site/assets/playarr.png">
+  <link rel="stylesheet" href="/playarr-site/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap masthead">
+    <a class="brand" href="/" aria-label="Playarr home">
+      <img src="/playarr-site/assets/playarr.png" width="42" height="42" alt="">
+      <span>Playarr<span class="accent">.</span></span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/support">Support</a>
+      <a href="/privacy" aria-current="page">Privacy</a>
+      <a href="/credits">Music credits</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <header class="page-head">
+      <p class="eyebrow">Playarr for iPhone and iPad</p>
+      <h1>Privacy policy</h1>
+      <p class="lead">Your music, playlists and listening history live on the Playarr server you choose. Your device keeps a local copy of some information so you can listen offline.</p>
+      <p class="note">Last updated <time datetime="2026-12-26">December 26, 2026</time> · W1T LTD</p>
+    </header>
+    <div class="reading">
+      <nav class="jump" aria-label="On this page">
+        <p class="eyebrow">On this page</p>
+        <a href="#server">Your server</a>
+        <a href="#data">Data the server uses</a>
+        <a href="#device">Device and permissions</a>
+        <a href="#services">Online services</a>
+        <a href="#retention">Retention and deletion</a>
+        <a href="#review">App Review server</a>
+        <a href="#contact">Contact and website</a>
+      </nav>
+      <article>
+        <section id="server">
+          <h2>Who can see your data?</h2>
+          <p>W1T LTD develops Playarr for iPhone and iPad. You sign in to a server you choose, using an account managed there. We don’t run a central account service or receive a copy of your music library or listening history when you use an independently operated server. The <a href="#review">App Review server</a> is a separate test installation we operate.</p>
+          <p>Choose a server you trust. Its operator controls the computer, database, logs and backups and may be able to read information stored there, including private playlists and listening history. Use HTTPS wherever possible. A local HTTP connection sends information without transport encryption.</p>
+          <p>The app has no ads and includes no advertising trackers or third-party analytics SDKs.</p>
+        </section>
+        <section id="data">
+          <h2>What goes to the server</h2>
+          <ul>
+            <li><strong>Sign-in and security.</strong> The app sends your username and password or setup code, plus device and platform information. The server stores a password hash, account details, permissions and session records, including when a device was last active.</li>
+            <li><strong>Playback and recommendations.</strong> The server receives searches, requests for songs and artwork, and reports of plays and skips, including track identifiers, listening time and duration. These power history, statistics, radio and mixes. Offline reports can be sent after reconnection.</li>
+            <li><strong>Your library.</strong> The server stores favorites, playlists and wishlist entries. If you share a playlist, others on that server can see it. Collaborative playlists may show who added each song.</li>
+            <li><strong>Administration.</strong> If you add a music source or integration, the server can store its location and access credentials. The server or its network provider can also log connection information such as your IP address, request times and errors.</li>
+          </ul>
+        </section>
+        <section id="device">
+          <h2>On your iPhone or iPad</h2>
+          <p>Playarr keeps server addresses, account names, settings, recent searches, the queue and cached library data on the device. It stores session tokens in the Keychain. The app can keep audio, artwork and lyrics for playback and downloads. Anyone with access to an unlocked device may be able to switch between signed-in accounts.</p>
+          <h3>Local Network</h3>
+          <p>Playarr uses this permission to find and reach nearby servers. You can turn it off in the device’s <strong>Settings → Privacy &amp; Security → Local Network</strong>. You can still connect using a public HTTPS address.</p>
+          <h3>Notifications and motion</h3>
+          <p>With your permission, the app can show local notifications about wishlist updates. Album details can appear in alerts. Change this in <strong>Settings → Notifications → Playarr</strong> on your device. The app also uses motion readings on the device while showing the cover tilt effect.</p>
+          <h3>Siri, CarPlay and widgets</h3>
+          <p>If you allow Siri, Playarr can share playlist and mix names with the system so it can recognize music requests. Your Siri settings and Apple’s policies apply to voice processing. You can turn off Siri access in device settings.</p>
+          <p>The app shares a local snapshot with its widgets, including account and server names, media titles, artwork and playback state. Widgets, the Lock Screen and CarPlay can make listening information visible to others. Remove widgets or adjust your device settings to limit what appears.</p>
+        </section>
+        <section id="services">
+          <h2>When other services are involved</h2>
+          <h3>Music information and lyrics</h3>
+          <p>Depending on the feature and server configuration, the server may send search terms, artist and album names, track titles, identifiers or durations to MusicBrainz, Cover Art Archive, Deezer, ListenBrainz and LRCLIB for matching, artwork, recommendations and lyrics. Audio identification can send an acoustic fingerprint and duration to AcoustID. These lookups can happen in the background.</p>
+          <h3>Wishlist</h3>
+          <p><strong>Save only</strong> keeps an addition on your personal list on the server. Other settings can send album information to a connected library manager for automatic searches, either immediately or after administrator approval. The owner can also disable additions. Searching online music catalogs is separate from saving an album.</p>
+          <h3>Sharing plays</h3>
+          <p>Connecting ListenBrainz or Last.fm lets the server send track and artist information and play times to your account there. This is sometimes called scrobbling. The server keeps the authorization token or session key. You can also choose to send earlier plays. To stop sharing, open <strong>Settings → Made for you</strong> and disconnect the service. To remove plays already sent, use that service’s own controls.</p>
+        </section>
+        <section id="retention">
+          <h2>How long data stays</h2>
+          <p>Your server’s operator controls its retention and backup policies. Account data, playlists and listening history normally remain until you or an administrator remove them. In the standard server, a sign-in session expires after 90 days of inactivity or 365 days in total. Signing out ends access for that session and leaves the account in place.</p>
+          <ul>
+            <li>To remove recent searches from your device, open <strong>Search</strong> and tap <strong>Clear</strong> beside Recent searches.</li>
+            <li>To clear your listening history, use <strong>Settings → Made for you → Clear history</strong>. Favorites and playlists stay.</li>
+            <li>To clear saved audio, use <strong>Settings → Playback → On this device → Remove all</strong>. If you keep downloads at sign-out, they can remain on that device.</li>
+            <li>To remove your server account, follow the <a href="/support#account-deletion">account deletion steps</a>. This removes its active sessions, listening history, mixes, favorites, owned playlists, private wishlist and linked music service credentials from the current server database. The iOS app also clears the account’s local files and downloads on the device you use to delete it.</li>
+          </ul>
+          <p>Deletion does not erase the server’s music files, entries in another person’s playlist, actions already sent to a library manager or records held by other services. Offline copies on other devices, server logs and backups may outlast account deletion. Contact the operator about retention, access, correction or removal of data on a particular server.</p>
+        </section>
+        <section id="review">
+          <h2>Test accounts for App Review</h2>
+          <p>W1T LTD operates a separate Playarr server with disposable accounts for Apple’s App Review. These accounts use a library of <a href="/credits">licensed recordings</a>. We can access test playlists, listening history, wishlist entries and connection logs. We use this data only for App Review and support during review.</p>
+          <p>Test data can remain on the server until the accounts are reset or deleted. Server logs and backups can persist separately. Use fictional details and avoid linking personal services or entering personal credentials. Anyone using the same test account can see changes made with it.</p>
+        </section>
+        <section id="contact">
+          <h2>Contact and website privacy</h2>
+          <p>For questions about this policy, see <a href="/support#contact">contact support</a>. GitHub issues are public. Please keep personal details and private server information out of them.</p>
+          <p>W1T LTD hosts these pages at tracklist.me. Our server receives your IP address and the page or asset your browser requests. We serve the fonts and images locally and use no analytics scripts. If you open GitHub Issues, GitHub processes your connection and any details you submit. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="wrap footer">
+    <small>© 2026 W1T LTD</small>
+    <nav aria-label="Footer">
+      <a href="/support#account-deletion">Delete your account</a>
+      <a href="https://github.com/nicolabortignon/playarr">GitHub</a>
+    </nav>
+  </footer>
+</body>
+</html>

@@ -7,10 +7,10 @@ afterEach(cleanup);
 describe('TextField', () => {
   it('labels its field, says what to type under it, and passes on what’s typed', () => {
     const change = vi.fn();
-    render(<TextField label="API key" hint="In Lidarr: Settings → General → Security" onChange={(e) => change(e.target.value)} />);
+    render(<TextField label="API key" hint="In Manager: Settings → General → Security" onChange={(e) => change(e.target.value)} />);
     const field = screen.getByLabelText('API key') as HTMLInputElement;
     expect(field.tagName).toBe('INPUT');
-    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe('In Lidarr: Settings → General → Security');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe('In Manager: Settings → General → Security');
     fireEvent.change(field, { target: { value: 'abc' } });
     expect(change).toHaveBeenCalledWith('abc');
   });

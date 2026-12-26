@@ -2,9 +2,9 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Playarr is submitted for App Store review, and it goes on sale by itself once Apple approves it. `pnpm ios:release` does the whole thing from the repo. It checks the listing in `apps/ios/store/` and signs in to the demo server the way App Review will. It uploads the build the way `ios:beta` does, brings App Store Connect in line with the listing (text, category, age rating, price, availability, review details, screenshots, build), and submits. Running it again changes nothing, and `DRY_RUN=1` prints what it would change. `make screenshots` takes reproducible screenshots on the iPhone 17 Pro Max and iPad Pro 13-inch simulators. The privacy policy and support pages are on GitHub Pages.
+**Goal:** Playarr is submitted for App Store review, and it goes on sale by itself once Apple approves it. `pnpm ios:release` does the whole thing from the repo. It checks the listing in `apps/ios/store/` and signs in to the demo server the way App Review will. It uploads the build the way `ios:beta` does, brings App Store Connect in line with the listing (text, category, age rating, price, availability, review details, screenshots, build), and submits. Running it again changes nothing, and `DRY_RUN=1` prints what it would change. `make screenshots` takes reproducible screenshots on the iPhone 17 Pro Max and iPad Pro 13-inch simulators. Caddy serves the privacy policy, support and music credits at tracklist.me.
 
-**Architecture:** There are four new Node modules with no dependencies next to `asc.mjs`. `store.mjs` is pure: it reads and checks the listing (Apple's length limits, URLs, age rating answers, screenshot sizes and transparency), works out diffs and versions, plans screenshot uploads and builds request bodies. `appstore.mjs` has the App Store Connect steps (`syncListing`, `submitForReview`) and works on an injected `api`. In `release.mjs` that `api` is `asc.mjs` over HTTP. In a dry run, `withDryRun` wraps it so writes are logged instead of sent. In the tests it's an in-memory fake. `release.mjs` gains `release` and `check-store`; `beta()`'s upload half becomes `uploadBuild()`, which both use. `screenshots.mjs` starts the repo's own server on port 4610 with an empty data folder and a local copy of the Creative Commons albums. It seeds a listener account with two weeks of plays. Then, on simulators of its own, it fixes the status bar at 9:41 and runs the `StoreScreenshots` XCUITest. Finally it exports the attachments from the result bundle with `xcresulttool` and removes their alpha channel with `flatten-png.swift`. A `workflow_dispatch` job runs the release from CI, and a Pages workflow publishes `apps/ios/store/site/`.
+**Architecture:** There are four new Node modules with no dependencies next to `asc.mjs`. `store.mjs` is pure: it reads and checks the listing (Apple's length limits, URLs, age rating answers, screenshot sizes and transparency), works out diffs and versions, plans screenshot uploads and builds request bodies. `appstore.mjs` has the App Store Connect steps (`syncListing`, `submitForReview`) and works on an injected `api`. In `release.mjs` that `api` is `asc.mjs` over HTTP. In a dry run, `withDryRun` wraps it so writes are logged instead of sent. In the tests it's an in-memory fake. `release.mjs` gains `release` and `check-store`; `beta()`'s upload half becomes `uploadBuild()`, which both use. `screenshots.mjs` starts the repo's own server on port 4610 with an empty data folder and a local copy of the Creative Commons albums. It seeds a listener account with two weeks of plays. Then, on simulators of its own, it fixes the status bar at 9:41 and runs the `StoreScreenshots` XCUITest. Finally it exports the attachments from the result bundle with `xcresulttool` and removes their alpha channel with `flatten-png.swift`. A `workflow_dispatch` job runs the release from CI, and the NAS publication script deploys the public documents in `apps/ios/store/site/`.
 
 **Tech Stack:** Node 24+ (`node:test`, `fetch`, `node:crypto`), App Store Connect API 4.5.1 (Apple's OpenAPI spec, downloaded 2026-11-03), XCUITest (Swift 6), `xcrun simctl`, `xcrun xcresulttool export attachments`, CoreGraphics (the flatten script), GNU Make 3.81, GitHub Actions (`macos-26` with Xcode 26.6; `actions/configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`, the newest majors on 2026-11-03). pnpm through `corepack pnpm`.
 
@@ -70,13 +70,7 @@ Only GET requests were made to App Store Connect while writing this plan. The `s
 
   Each set's simulator is one of its own ("Playarr Screenshots iphone-6.9"), erased before every run. The appearance is dark (Playarr's look), the status bar is 9:41 with full bars and battery, and the date is 13 January 2026 (the iPad shows it). There are five shots: `01-now-playing`, `02-home`, `03-album`, `04-lyrics` and `05-library`. The number is the App Store order.
 - **Screenshots are committed** (PNG, flattened). The release uploads the committed files and compares them by MD5 with what App Store Connect has (`sourceFileChecksum`), so a rerun uploads nothing. CI can release without running a simulator, and you see every screenshot in a diff before it goes out. They change only when `make screenshots` runs again.
-- **The privacy policy and support page are on GitHub Pages** (`https://nicolabortignon.github.io/playarr/privacy.html` and `support.html`), from `apps/ios/store/site/`, published by a small Pages workflow. A `/privacy` page on the Playarr server was rejected for four reasons:
-  - The policy belongs to the app, and so to every user of every server, not to one server.
-  - It must stay up when the owner's NAS is off or moved, because Apple and users open it from the App Store page.
-  - Every self-hosted server would otherwise serve a policy for an app its owner didn't publish.
-  - The repo is public anyway, so Pages costs nothing and keeps the policy's history in git.
-
-  The marketing URL is the GitHub repo. A custom domain later only changes three URL files.
+- The owner chose [privacy](https://tracklist.me/privacy), [support](https://tracklist.me/support) and [music credits](https://tracklist.me/credits) on the NAS. Caddy serves those public pages independently of the player. Keep the domain and Caddy available throughout review and after release. The marketing URL remains the repository.
 - **App Privacy: "Data Not Collected".** Apple counts data as collected when it is sent off the device and the developer (or its partners) can keep it longer than needed to serve the request. Playarr sends nothing to W1T LTD. Sign-in, plays, favorites and playlists go to a server the user chooses and someone else runs, the way a mail app talks to the user's mail server. The app has no analytics, no ads and no third-party code. ListenBrainz forwarding and the MusicBrainz, LRCLIB, Deezer and AcoustID lookups are done by the server, not the app (checked in `apps/server/src/listenbrainz/scrobbler.ts` and `apps/server/src/lyrics/lyrics.ts`). The one exception is the demo account, which lives on the developer's own server, but it's used only by App Review. App Privacy can only be answered on the website (Task 15).
 - **Age rating.** Every questionnaire field in the API is answered, because App Store Connect wants all of them:
   - `profanityOrCrudeHumor: INFREQUENT_OR_MILD`: the app shows song lyrics, and lyrics can swear. The app makes none of its content, but showing lyrics is the app's doing.
@@ -146,7 +140,7 @@ Only GET requests were made to App Store Connect while writing this plan. The `s
 0. ~~Starting point (read-only)~~ (done)
 1. **Checkpoint (user)**: decisions, the public address, the demo account, contact details, the Creative Commons folder
 2. ~~The store text and settings, checked against Apple's limits~~ (done)
-3. Privacy policy and support pages on GitHub Pages
+3. Privacy policy, support and music credits at tracklist.me
 4. ~~Screenshot sets: sizes, transparency, names~~ (done)
 5. ~~The pieces of a sync: diffs, versions, screenshot plans, request bodies~~ (done)
 6. ~~`asc.mjs`: GETs that may find nothing, and what a refused submission says~~ (done)
@@ -238,7 +232,12 @@ Expected: at least one `.lrc`, a cover per album, and some songs.
 
 ---
 
-### Task 3: Privacy policy and support pages on GitHub Pages
+### Task 3: Public pages at tracklist.me
+
+Completed on the NAS. For future updates follow [the current Caddy publication procedure](../ios/app-review.md#publish-the-public-pages).
+
+<details>
+<summary>Superseded GitHub Pages proposal, retained only for historical context</summary>
 
 **Files:**
 - Create: `apps/ios/store/site/index.html`, `privacy.html`, `support.html`, `style.css`
@@ -486,6 +485,8 @@ for page in privacy support; do curl -s -o /dev/null -w "%{http_code} $page\n" h
 ```
 
 Expected: `200 privacy` and `200 support`. If the user prefers a custom domain (e.g. `https://playarr.example.com`), set it under Pages → Custom domain and change the three URL files in `apps/ios/store/en-US/` in a commit of its own.
+
+</details>
 
 ---
 
@@ -774,7 +775,7 @@ Expected: `0`.
 
 No code. These are on App Store Connect's website because the API has none of them. Hand the user these steps and wait.
 
-**1. App Privacy: "Data Not Collected".** App Store Connect → Apps → Playarr → **App Privacy** (left column) → **Get Started**. To "Do you or your third-party partners collect data from this app?" answer **No, we do not collect data from this app** → **Save**. Then **Publish** at the top right. The page also has a "Privacy Policy URL" field, which shows the URL the release sets (`…/privacy.html`). Before the release has run it may be empty: then paste `https://nicolabortignon.github.io/playarr/privacy.html`.
+**1. App Privacy: "Data Not Collected".** App Store Connect → Apps → Playarr → **App Privacy** (left column) → **Get Started**. To "Do you or your third-party partners collect data from this app?" answer **No, we do not collect data from this app** → **Save**. Then **Publish** at the top right. The page also has a "Privacy Policy URL" field, which shows the URL the release sets (`…/privacy.html`). Before the release has run it may be empty: then paste `https://tracklist.me/privacy`.
 
 **2. Digital Services Act** (Task 1, item 9): declared, or the user accepts that the EU waits.
 
@@ -783,10 +784,10 @@ No code. These are on App Store Connect's website because the API has none of th
 **4. The pages are live:**
 
 ```bash
-for page in privacy support; do curl -s -o /dev/null -w "%{http_code} $page\n" https://nicolabortignon.github.io/playarr/$page.html; done
+node scripts/review/check-site.mjs
 ```
 
-Expected: `200 privacy`, `200 support`.
+The deployed HTML and all referenced resources should match the local copies.
 
 **5. The demo server stays up.** Review takes one to three days and can come at any hour from the US. The user keeps the server up and doesn't change the reviewer's password or folder until the app is approved. An uptime check (a phone on mobile data, or any monitoring service) is a good idea.
 
@@ -897,12 +898,12 @@ and a short paragraph on App Store releases that points to `docs/ios/release.md`
 **Step 2: `docs/decisions.md`.** Add a row:
 
 ```markdown
-| 2026-11-xx | iOS app on the App Store: `pnpm ios:release` keeps App Store Connect in line with `apps/ios/store/` through the API (text, category, age rating, price, availability, review details, screenshots, build) and submits; released automatically after approval; safe to rerun, with a dry run. Screenshots come from an XCUITest against a local copy of the server with the Creative Commons albums, committed as PNGs. Privacy policy and support page on GitHub Pages. App Privacy: Data Not Collected (set on the website; the API can't). |
+| 2026-11-xx | iOS app on the App Store: `pnpm ios:release` keeps App Store Connect in line with `apps/ios/store/` through the API (text, category, age rating, price, availability, review details, screenshots, build) and submits; released automatically after approval; safe to rerun, with a dry run. Screenshots come from an XCUITest against a local copy of the server with the Creative Commons albums, committed as PNGs. Privacy policy and support page on tracklist.me. App Privacy: Data Not Collected (set on the website; the API can't). |
 ```
 
 **Step 3: `docs/ios/release.md` and `docs/ios/conventions.md`** (skip what's already there):
-- the release section: the pages in `store/site/` and their Pages workflow, the committed screenshots in `store/screenshots/<iphone-6.9|iphone-6.3|ipad-13>/`, the CI release job (Run workflow, a dry run by default) and its seven `REVIEW_*` secrets;
-- Apple identifiers: App Store category Music, release after approval, privacy policy `https://nicolabortignon.github.io/playarr/privacy.html`;
+- the release section: the pages in `store/site/` and their NAS deployment script, the committed screenshots in `store/screenshots/<iphone-6.9|iphone-6.3|ipad-13>/`, the CI release job (Run workflow, a dry run by default) and its seven `REVIEW_*` secrets;
+- Apple identifiers: App Store category Music, release after approval, privacy policy `https://tracklist.me/privacy`;
 - the screens the screenshot test drives keep stable accessibility identifiers (`MiniPlayer`, the tab names, "Lyrics"); renaming one means updating `StoreScreenshots.swift`.
 
 **Step 4: Check**

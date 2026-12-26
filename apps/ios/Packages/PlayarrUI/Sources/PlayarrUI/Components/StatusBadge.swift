@@ -9,7 +9,7 @@ struct StatusBadge: View {
     case accent
     /// Done: in the library.
     case success
-    /// Only saying something: still being asked for ("Requesting…"), or how much of an album is here.
+    /// Only saying something: still being asked for ("Adding…"), or how much of an album is here.
     case quiet
   }
 

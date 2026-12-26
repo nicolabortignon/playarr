@@ -43,6 +43,8 @@ struct WelcomeView: View {
             } footer: {
                 Text("Version \(model.appVersion.label)").accessibilityIdentifier("version")
             }
+
+            HelpAndPrivacySection()
         }
         .navigationTitle("Add a server")
         .overlay { if model.busy { ProgressView() } }
@@ -55,7 +57,7 @@ struct WelcomeView: View {
     /// What Playarr is and what it needs, how to set a server up, and the demo to look around meanwhile.
     private var newToPlayarr: some View {
         Section {
-            Text("Playarr plays your own music from a server you run at home, on a NAS or a computer, with your music in a folder or in Lidarr. The app has no music of its own: it connects to that server.")
+            Text("Playarr plays music from your own server, which runs on a NAS or a computer. Connect a library manager or point your server at a folder of music.")
                 .foregroundStyle(.paperDim)
             Link(destination: AppModel.setUpURL) {
                 Label("How to set up a server", systemImage: "arrow.up.right.square")

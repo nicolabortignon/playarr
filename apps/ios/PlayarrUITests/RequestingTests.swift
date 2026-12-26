@@ -1,7 +1,6 @@
 import XCTest
 
-/// Requesting an album from Search against the in-app demo server with Lidarr (`-UITestsRequests`): the button goes
-/// Request → Searching, the toasts say so, and the album lands on the next look at the requests.
+/// An album added from Search, with and without automatic searches.
 final class RequestingTests: XCTestCase {
   override func setUpWithError() throws {
     try skipOnIPad()
@@ -9,14 +8,15 @@ final class RequestingTests: XCTestCase {
   }
 
   /// A button or text whose label is `label`, whatever its case (the statuses are drawn as badges, in capitals).
-  private func labelled(_ query: XCUIElementQuery, _ label: String) -> XCUIElement {
+  @MainActor private func labelled(_ query: XCUIElementQuery, _ label: String) -> XCUIElement {
     query.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
   }
 
   @MainActor
-  func testRequestingAnAlbumFromSearch() {
+  private func addFromSearch(saveOnly: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-UITests", "-UITestsRequests"]
+    if saveOnly { app.launchArguments.append("wishlist") }
     app.launch()
 
     app.tabBars.buttons["Search"].tap()
@@ -27,15 +27,14 @@ final class RequestingTests: XCTestCase {
     field.typeText("Heligoland\n")
 
     XCTAssertTrue(app.staticTexts["Not in your library"].waitForExistence(timeout: 10))
-    let request = labelled(app.buttons, "Request")
+    let request = labelled(app.buttons, "Add to wishlist")
     XCTAssertTrue(request.waitForExistence(timeout: 10))
     request.tap()
+    return app
+  }
 
-    XCTAssertTrue(app.staticTexts["Requested “Heligoland”. Lidarr is searching for it"].waitForExistence(timeout: 10))
-    XCTAssertTrue(labelled(app.staticTexts, "Searching").waitForExistence(timeout: 10))
-    // The requests are asked for every 10 s while one is on its way: the next look finds it in the library.
-    XCTAssertTrue(app.staticTexts["“Heligoland” is ready to play"].waitForExistence(timeout: 25))
-
+  @MainActor
+  private func openWishlist(_ app: XCUIApplication) {
     // With Search open the other tabs fold into one button: unfold them, then Library.
     let library = app.tabBars.buttons["Library"]
     if !library.exists { app.buttons["Home"].firstMatch.tap() }
@@ -45,7 +44,32 @@ final class RequestingTests: XCTestCase {
     XCTAssertTrue(requests.waitForExistence(timeout: 10))
     requests.tap()
     XCTAssertTrue(app.staticTexts["Heligoland"].waitForExistence(timeout: 10))
+  }
+
+  @MainActor
+  func testRequestingAnAlbumFromSearch() {
+    let app = addFromSearch(saveOnly: false)
+    XCTAssertTrue(app.staticTexts["Added to wishlist · “Heligoland”. The library manager is searching for it"].waitForExistence(timeout: 10))
+    XCTAssertTrue(labelled(app.staticTexts, "Searching").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["“Heligoland” is ready to play"].waitForExistence(timeout: 25))
+    openWishlist(app)
     let ready = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Ready to play")).firstMatch
     XCTAssertTrue(ready.waitForExistence(timeout: 10))
+  }
+
+  @MainActor
+  func testSavingAndRemovingAnAlbumWithoutAManager() {
+    let app = addFromSearch(saveOnly: true)
+    XCTAssertTrue(app.staticTexts["Saved “Heligoland” to your wishlist"].waitForExistence(timeout: 10))
+    XCTAssertTrue(labelled(app.staticTexts, "Saved to wishlist").waitForExistence(timeout: 10))
+    openWishlist(app)
+    let remove = app.buttons["Remove Heligoland from wishlist"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 10))
+    remove.tap()
+    XCTAssertTrue(app.staticTexts["Your wishlist is empty."].waitForExistence(timeout: 10))
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    undo.tap()
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
   }
 }

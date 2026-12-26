@@ -1,6 +1,6 @@
 import type { AlbumRequest } from '@playarr/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Binoculars, Check, Search, Settings, X } from 'lucide-react';
+import { Bookmark, Check, Search, Settings, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { create } from 'zustand';
 import { Button, IconButton } from '../components/Button';
@@ -10,7 +10,7 @@ import { PageHeader } from '../components/PageHeader';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { api } from '../lib/api';
 import { cn } from '../lib/cn';
-import { useAnswerRequest, useHealth, useMe, useRequests, useRequestsEnabled, useSeeRequests } from '../lib/queries';
+import { useAnswerRequest, useRequests, useRequestsEnabled, useSeeRequests, useWishlist } from '../lib/queries';
 import { toast, toastWithUndo } from '../lib/toast';
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
@@ -34,18 +34,18 @@ function names(list: string[]): string {
 }
 
 /**
- * When it was asked for, and for an admin by whom: "requested 2 hours ago", "requested by Sam yesterday", "requested by
+ * When it was asked for, and for an admin by whom: "added 2 hours ago", "added by Sam yesterday", "added by
  * you and Sam just now". An admin's own, asked by nobody else, needs no name.
  */
 function requestedLine(r: AlbumRequest): string {
   const others = r.askedBy ?? [];
   const who = others.length && r.mine ? ['you', ...others] : others;
-  return who.length ? `requested by ${names(who)} ${ago(r.requestedAt)}` : `requested ${ago(r.requestedAt)}`;
+  return who.length ? `added by ${names(who)} ${ago(r.requestedAt)}` : `added ${ago(r.requestedAt)}`;
 }
 
 /**
  * Requests taken off the list whose Undo hasn't gone yet: they're hidden, and forgotten by the server only once it
- * has. Asking Lidarr again couldn't bring one back (an album that has arrived can't be requested), so the removal waits.
+ * has. Asking the library manager again couldn't bring one back (an album that has arrived can't be requested), so the removal waits.
  */
 const useRemoving = create<{ mbids: ReadonlySet<string> }>()(() => ({ mbids: new Set() }));
 const setRemoving = (mbid: string, removing: boolean) =>
@@ -58,34 +58,30 @@ const setRemoving = (mbid: string, removing: boolean) =>
 
 export function RequestsPage() {
   const { data, error, isPending, refetch } = useRequests();
-  const { data: health, isError: noHealth } = useHealth();
-  const { data: me } = useMe();
+  const { health, me, enabled, saveOnly, pending, description } = useWishlist();
   const removing = useRemoving((s) => s.mbids);
   const requests = data?.filter((r) => !removing.has(r.mbid));
   // On screen, what arrived or was declined has been seen; it stays marked as new while the page is open.
   const fresh = useSeeRequests(requests);
-  // What's possible is known once health has answered (unknown, as before: Lidarr is assumed).
-  const known = !!health || noHealth;
-  const lidarr = health ? health.lidarr !== undefined : noHealth;
   const admin = me?.role === 'admin';
 
   return (
     <div className="max-w-4xl px-5 pt-8 md:px-10 md:pt-14">
       <PageHeader
-        title="Requests"
+        title="Wishlist"
         count={requests?.length || undefined}
         description={
-          lidarr &&
-          (admin
-            ? 'Albums anyone here asked Lidarr to find, those waiting for your approval first. Progress updates live; finished albums land in the library automatically.'
-            : me?.requestAccess === 'ask'
-              ? 'Albums you asked Lidarr to find. An admin approves each one first; progress updates live, and finished albums land in your library automatically.'
-              : 'Albums you asked Lidarr to find. Progress updates live; finished albums land in your library automatically.')
+          !pending && enabled &&
+          (admin && !saveOnly
+            ? 'Review albums waiting for your approval first. Approving one sends it to the library manager for search.'
+            : description)
         }
       />
       {error && <ErrorState error={error} onRetry={() => void refetch()} />}
-      {(isPending || (requests && !requests.length && !known)) && <RequestSkeletons />}
-      {requests && !requests.length && known && <NoRequests lidarr={lidarr} />}
+      {(isPending || (requests && !requests.length && pending)) && <RequestSkeletons />}
+      {requests && !requests.length && !pending && (
+        <NoRequests enabled={enabled} admin={me?.role !== 'member'} allowed={me?.canRequest !== false} manager={!!health?.manager} />
+      )}
       <ol className="space-y-2">
         {requests?.map((r) => (
           <RequestRow key={r.mbid} request={r} admin={admin} fresh={fresh.has(r.mbid)} />
@@ -95,62 +91,53 @@ export function RequestsPage() {
   );
 }
 
-/**
- * Nothing requested: what's possible on this server. With Lidarr and requests on, how to ask for an album; without
- * Lidarr, or with requests off, why there's no Request button anywhere, and for an admin, where to change that.
- */
-function NoRequests({ lidarr }: { lidarr: boolean }) {
-  const enabled = useRequestsEnabled();
-  const { data: me, isPending } = useMe();
-  if (lidarr && enabled) {
+/** Save-only wishlists also work on servers with only folder sources. */
+function NoRequests({ enabled, admin, allowed, manager }: { enabled: boolean; admin: boolean; allowed: boolean; manager: boolean }) {
+  if (enabled) {
     return (
       <EmptyState
-        icon={Binoculars}
-        title="Ask for an album you don’t have."
-        hint={
-          me?.requestAccess === 'ask'
-            ? 'Search for it and press Request: once an admin approves it, it lands in your library when Lidarr finds it.'
-            : 'Search for it and press Request: it lands in your library once Lidarr finds it.'
-        }
+        icon={Bookmark}
+        title="Your wishlist is empty."
+        hint="Find an album in Search and choose Add to wishlist."
         action={{ label: 'Search', icon: <Search />, to: '/search' }}
       />
     );
   }
-  // Why there's no Request button depends on who's asking, and so does what to do about it: wait to know.
-  if (isPending) return <RequestSkeletons />;
-  // Before the server is set up there are no accounts: whoever is here can change its settings.
-  const admin = me?.role !== 'member';
-  if (!lidarr) {
-    return admin ? (
+  if (!allowed) {
+    return (
       <EmptyState
-        icon={Binoculars}
-        title="Requests need a Lidarr source."
-        hint="Add one, and you can ask Lidarr for albums you don’t have, right from Search."
-        action={{ label: 'Add Lidarr', icon: <Settings />, to: '/settings/sources' }}
+        icon={Bookmark}
+        title="Your account can’t add to the wishlist."
+        hint={admin ? 'Change your wishlist access in Settings → Accounts.' : 'An admin can change your wishlist access.'}
       />
-    ) : (
-      <EmptyState icon={Binoculars} title="Requests aren’t set up on this server." hint="They need a Lidarr source, which an admin can add." />
     );
   }
-  if (me && !me.canRequest) {
-    return <EmptyState icon={Binoculars} title="Your account can’t request albums." hint={admin ? 'Allow it for yourself in Settings → Accounts.' : 'An admin can allow it.'} />;
+  if (!manager) {
+    return admin ? (
+      <EmptyState
+        icon={Bookmark}
+        title="Connect a library manager for wishlist searches."
+        hint="To save albums without searching, choose Save only in Settings → Accounts."
+        action={{ label: 'Connect a library manager', icon: <Settings />, to: '/settings/sources' }}
+      />
+    ) : (
+      <EmptyState icon={Bookmark} title="Wishlist searches aren’t set up." hint="An admin can connect a library manager or give you a save-only wishlist." />
+    );
   }
-  return admin ? (
+  return (
     <EmptyState
-      icon={Binoculars}
-      title="Requests are turned off."
-      hint="Nobody can ask Lidarr for albums until they’re on again."
-      action={{ label: 'Turn them on', icon: <Settings />, to: '/settings/requests' }}
+      icon={Bookmark}
+      title="Wishlist searches are off."
+      hint={admin ? 'You can still give accounts a save-only wishlist in Settings → Accounts.' : 'An admin can enable searches or give you a save-only wishlist.'}
+      action={admin ? { label: 'Wishlist settings', icon: <Settings />, to: '/settings/wishlist' } : undefined}
     />
-  ) : (
-    <EmptyState icon={Binoculars} title="Requests are turned off on this server." hint="An admin can turn them on." />
   );
 }
 
 /** Rows shaped like requests (cover, title, artist, status) while the list, or what to say about an empty one, loads. */
 function RequestSkeletons() {
   return (
-    <div className="space-y-2" aria-busy aria-label="Loading requests">
+    <div className="space-y-2" aria-busy aria-label="Loading wishlist">
       {Array.from({ length: 3 }, (_, i) => (
         <div key={i} aria-hidden className="flex items-center gap-4 rounded-lg border border-line p-3 pr-4">
           <Skeleton className="size-16 shrink-0 rounded-cover" />
@@ -176,20 +163,21 @@ function RequestRow({ request: r, admin, fresh }: { request: AlbumRequest; admin
   const canRemove = useRequestsEnabled();
   const answer = useAnswerRequest();
   const { state, progress, message, albumId } = r.availability;
-  const waiting = r.approval === 'waiting';
-  const declined = r.approval === 'declined';
+  const waiting = !r.wishlistOnly && r.approval === 'waiting';
+  const declined = !r.wishlistOnly && r.approval === 'declined';
   // An admin's Approve and Decline: under the album on a phone, where the two don't fit beside it.
   const answers = admin && waiting;
   const answering = (yes: boolean) => answer.isPending && answer.variables?.yes === yes;
   /** Off the list at once, with Undo; the server forgets it once the Undo has gone. */
   const remove = () => {
+    // Keep the entry’s original destination while Undo is available, even if permissions change.
+    const forget = r.wishlistOnly ? api.removeWish : api.removeRequest;
     setRemoving(r.mbid, true);
     toastWithUndo(
-      `Removed “${r.title}” from Requests`,
+      `Removed “${r.title}” from the wishlist`,
       () => setRemoving(r.mbid, false),
       () =>
-        void api
-          .removeRequest(r.mbid)
+        void forget(r.mbid)
           .catch((err: Error) => toast(err.message, 'error'))
           .finally(() => {
             void client.invalidateQueries({ queryKey: ['requests'] }).then(() => setRemoving(r.mbid, false));
@@ -206,7 +194,7 @@ function RequestRow({ request: r, admin, fresh }: { request: AlbumRequest; admin
         </div>
         <div className="truncate type-small text-muted">{r.artistName}</div>
         <div className="mt-1 truncate type-meta text-muted">
-          {message ?? (state === 'available' ? 'Ready to play' : state)} · {requestedLine(r)}
+          {r.wishlistOnly ? `Saved ${ago(r.requestedAt)}` : <>{message ?? (state === 'available' ? 'Ready to play' : state)} · {requestedLine(r)}</>}
         </div>
         {state === 'downloading' && (
           <div className="mt-2 h-[3px] w-full max-w-xs overflow-hidden rounded-full bg-paper/10">
@@ -252,10 +240,10 @@ function RequestRow({ request: r, admin, fresh }: { request: AlbumRequest; admin
             Decline
           </Button>
         </span>
-      ) : declined ? (
-        // Declined: nothing more will happen to it, so taking it off the list is the thing to do.
+      ) : declined || r.wishlistOnly ? (
+        // A saved or declined album has no search to retry.
         canRemove && (
-          <Button size="small" icon={<X />} aria-label={`Remove ${r.title} from this list`} onClick={remove} className="ml-auto">
+          <Button size="small" icon={<X />} aria-label={`Remove ${r.title} from the wishlist`} onClick={remove} className="ml-auto">
             Remove
           </Button>
         )
@@ -263,10 +251,10 @@ function RequestRow({ request: r, admin, fresh }: { request: AlbumRequest; admin
         <RequestButton album={{ mbid: r.mbid, artistName: r.artistName, albumTitle: r.title }} availability={r.availability} />
       )}
       {/* An admin answers a request waiting for approval rather than making it vanish from whoever asked. */}
-      {canRemove && !declined && !answers && (
+      {canRemove && !r.wishlistOnly && !declined && !answers && (
         <IconButton
-          label={`Remove ${r.title} from this list`}
-          title="Remove from this list (doesn’t change Lidarr)"
+          label={`Remove ${r.title} from the wishlist`}
+          title="Remove from the wishlist. This leaves the library manager unchanged."
           onClick={remove}
           className="pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100"
         >

@@ -110,7 +110,7 @@ export function AlbumPage() {
           <TrackList tracks={album.tracks} missing={showsMissing ? album.missingTracks : undefined} showDiscs={album.discCount > 1} source={albumSource(album)} />
           {/* A member doesn't see the missing songs; one who can ask for them reads how many more there are. */}
           {!showsMissing && requestsOn && album.missingTracks.length > 0 && (
-            <p className="mt-3 px-3 type-small text-muted">{plural(album.missingTracks.length, 'more song')} on request</p>
+            <p className="mt-3 px-3 type-small text-muted">{plural(album.missingTracks.length, 'song')} missing from this album</p>
           )}
         </div>
 

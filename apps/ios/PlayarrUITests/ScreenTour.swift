@@ -763,7 +763,7 @@ final class ScreenTour: XCTestCase {
     }
   }
 
-  /// With Lidarr (`-UITestsRequests`): a partly-here album's action row with Request the rest, and Search's Request
+  /// With Manager (`-UITestsRequests`): a partly-here album's action row with Add to wishlist, and Search's Request
   /// buttons before and after one is pressed.
   @MainActor
   func testRequesting() throws {
@@ -782,7 +782,7 @@ final class ScreenTour: XCTestCase {
     field.typeText("Heligoland\n")
     if app.staticTexts["Not in your library"].waitForExistence(timeout: 10) {
       shot("22-search-request")
-      if tap(app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Request")).firstMatch) { shot("23-search-requested", after: 1.5) }
+      if tap(app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Add to wishlist")).firstMatch) { shot("23-search-requested", after: 1.5) }
     }
   }
 

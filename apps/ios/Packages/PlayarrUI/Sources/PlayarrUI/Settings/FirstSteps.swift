@@ -35,6 +35,6 @@ struct FirstStepSection: View {
   }
 
   static let music =
-    "Point Playarr at Lidarr or a folder of music, here or on another computer; the library fills in as it reads them. More places can come later."
+    "Connect a library manager or add a music folder on this server or another computer. Playarr adds the songs to your library as it finds them."
   static let household = "Add an account for each person. Each gets a setup link to choose a password with, here or in the Playarr app."
 }

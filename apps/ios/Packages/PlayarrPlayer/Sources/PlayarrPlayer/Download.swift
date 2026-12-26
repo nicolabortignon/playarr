@@ -136,13 +136,25 @@ public final class Download: NSObject, URLSessionDataDelegate, Sendable {
 
   /// Up to `maxLength` bytes from `offset` of the local file, waiting for them to arrive; empty at the end.
   public func bytes(at offset: Int64, maxLength: Int) async throws -> Data {
+    let (data, file) = try await readChunk(at: offset, maxLength: maxLength, using: nil)
+    try? file?.close()
+    return data
+  }
+
+  /// A deck keeps its own handle across reads. If the cache replaces or evicts this quality mid-song,
+  /// the open descriptor still points at the audio the decoder started reading.
+  func readChunk(at offset: Int64, maxLength: Int, using file: FileHandle?) async throws -> (Data, FileHandle?) {
     try await wait(for: offset + 1)
-    let (file, available) = state.withLock { ($0.file, $0.received - offset) }
-    guard available > 0 else { return Data() }
-    let handle = try FileHandle(forReadingFrom: file)
-    defer { try? handle.close() }
+    // Completion renames the partial file under this lock. Open it before releasing the lock so the handle
+    // stays valid across the rename, and let each reader seek independently outside the lock.
+    let reader = try state.withLock { s -> (FileHandle, Int64)? in
+      let available = s.received - offset
+      guard available > 0 else { return nil }
+      return (try file ?? FileHandle(forReadingFrom: s.file), available)
+    }
+    guard let (handle, available) = reader else { return (Data(), nil) }
     try handle.seek(toOffset: UInt64(offset))
-    return try handle.read(upToCount: min(maxLength, Int(available))) ?? Data()
+    return (try handle.read(upToCount: min(maxLength, Int(available))) ?? Data(), handle)
   }
 
   /// Returns once the whole file is here.

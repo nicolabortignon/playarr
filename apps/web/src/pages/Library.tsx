@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Binoculars, ChartColumn, Disc3, Heart, MicVocal, Plus, Settings, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bookmark, ChartColumn, Disc3, Heart, MicVocal, Plus, Settings, Sparkles, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { IconButton } from '../components/Button';
@@ -30,8 +30,8 @@ export function LibraryPage() {
     { to: '/favorites', label: 'Favorites', icon: Heart, detail: favorites ? plural(favorites.length, 'song') : undefined },
     { to: '/artists', label: 'Artists', icon: MicVocal, detail: lib ? String(lib.artists) : undefined },
     { to: '/albums', label: 'Albums', icon: Disc3, detail: lib ? String(lib.albums) : undefined },
-    ...(requests?.length
-      ? [{ to: '/requests', label: 'Requests', icon: Binoculars, detail: String(requests.length), badge: <NewsBadge count={requestNewsCount(requests)} /> }]
+    ...(health?.requests || requests?.length
+      ? [{ to: '/wishlist', label: 'Wishlist', icon: Bookmark, detail: requests && String(requests.length), badge: <NewsBadge count={requestNewsCount(requests)} /> }]
       : []),
     { to: '/settings', label: 'Settings', icon: Settings },
   ];

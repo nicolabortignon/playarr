@@ -2,12 +2,12 @@
   "sources": [
     {
       "id": 1,
-      "kind": "lidarr",
-      "name": "Lidarr",
+      "kind": "manager",
+      "name": "Library manager",
       "position": 0,
       "enabled": true,
       "settings": {
-        "url": "http://lidarr:8686"
+        "url": "http://manager:8686"
       },
       "secrets": [
         "apiKey"

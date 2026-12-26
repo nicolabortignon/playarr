@@ -4,6 +4,8 @@ How a build gets from the repo to TestFlight and the App Store. Everything goes 
 
 What's still to do before the first App Store release is tracked in [../plans/2026-11-03-ios-phase11-app-store.md](../plans/2026-11-03-ios-phase11-app-store.md).
 
+Read [Preparing Playarr for App Review](app-review.md) before setting up the reviewer accounts. It covers the example music, server isolation and Apple's instructions for multiple roles. The current workflow checks both accounts and their independent wishlists.
+
 ---
 
 ## 1. What a Mac needs
@@ -83,9 +85,9 @@ Prefer keeping the old shape alongside the new one (a new field, a new route, a 
 
 `apps/ios/store/` is the listing, kept in the repo and pushed to App Store Connect by the release:
 
-- `en-US/*.txt`: `name`, `subtitle`, `privacy-policy-url`, `description`, `keywords`, `promotional-text`, `whats-new`, `support-url`, `marketing-url`, `review-notes`. Each file's attribute and Apple's limit are in `FIELDS` in `store.mjs`. `review-notes.txt` may use only the placeholders `REVIEW_SERVER_URL` and `REVIEW_USERNAME`, filled from the environment.
+- `en-US/*.txt`: `name`, `subtitle`, `privacy-policy-url`, `description`, `keywords`, `promotional-text`, `whats-new`, `support-url`, `marketing-url`, `review-notes`. Each file's attribute and Apple's limit are in `FIELDS` in `store.mjs`. Only private review notes accept the server URL, member username, dedicated demo admin credentials and test details defined in `NOTE_PLACEHOLDERS`. The release checks the filled notes against the 4,000 character limit.
 - `app.json`: copyright, primary category, content rights, release type (`AFTER_APPROVAL`), price (`free`), availability in new territories, and every age-rating answer.
-- `screenshots/<set>/`: PNGs named `NN-name.png` for the sets `iphone-6.9`, `ipad-13` (both required) and `iphone-6.3`, made by `make screenshots`. Not taken yet.
+- `screenshots/<set>/`: PNGs named `NN-name.png` for the sets `iphone-6.9`, `ipad-13` (both required) and `iphone-6.3`, made by `make screenshots`. The initial sets each contain five screens from the Creative Commons library.
 
 The scripts:
 
@@ -98,7 +100,7 @@ The scripts:
 `pnpm ios:release` (`make release`) runs every test, then `make release-submit` (`release.mjs release`):
 
 1. Checks the listing in `store/`, and the review details from `REVIEW_*` in `.env`.
-2. Signs in to `REVIEW_SERVER_URL` as App Review will, with `REVIEW_USERNAME` and `REVIEW_PASSWORD`, and checks that the account is a member who can't request, sees only some sources, and sees albums. Then signs out.
+2. Checks the isolated server’s ID, signs in as the member and the administrator, verifies the Creative Commons folder, the featured albums and Save only for both accounts, then signs out. The same checks run independently with `node --env-file-if-exists=.env --env-file=.env.review apps/ios/scripts/release.mjs check-review`.
 3. Refuses uncommitted changes. `VERSION=1.1.0` sets `MARKETING_VERSION` in `Config/Base.xcconfig` and commits it (not in CI).
 4. Uploads this commit's build as `beta` does, and waits for processing.
 5. Brings App Store Connect in line with the listing: version, text, age rating, price, availability, review details, screenshots, build.
@@ -112,7 +114,7 @@ Once it's on sale, set `APP_STORE_LIVE` to `true` in `apps/web/src/lib/appLink.t
 
 There are two kinds, and they never mix.
 
-**App Store screenshots** (`pnpm ios:screenshots`, `make screenshots`, `scripts/screenshots.mjs`). It starts the repo's server on port 4610 with empty data, no analysis, no Bonjour and no Lidarr, and only a folder of Creative Commons albums (`SCREENSHOT_LIBRARY`, default `~/Music/Playarr Creative Commons`, the same albums as App Review's account). It claims the server, adds the folder, makes a member account and seeds two weeks of plays so Home has Jump back in and mixes. Then, per set, it erases a simulator of its own ("Playarr Screenshots …"), fixes the status bar at 9:41 with full battery, runs the `StoreScreenshots` UI test (skipped in ordinary runs), takes its attachments from the result bundle, removes their alpha channel (`flatten-png.swift`) and writes them to `store/screenshots/<set>/`. `SCREENSHOT_ALBUM` picks the album to feature; `SETS="ipad-13"` takes only that set.
+**App Store screenshots** (`pnpm ios:screenshots`, `make screenshots`, `scripts/screenshots.mjs`). It starts the repo's server on port 4610 with empty data, no analysis, no Bonjour and no Lidarr, and only a folder of Creative Commons albums (`SCREENSHOT_LIBRARY`, otherwise `review-media/Creative Commons` when the local inventory exists or `~/Music/Playarr Creative Commons` as a fallback). It claims the server, adds the folder, makes a Save only member and seeds listening history so Home has Jump back in. The UI test uses that temporary session through the existing debug-only test login. Then, per set, it erases a simulator of its own ("Playarr Screenshots …"), fixes the status bar at 9:41 with full battery, runs the `StoreScreenshots` UI test (skipped in ordinary runs), takes its attachments from the result bundle, removes their alpha channel (`flatten-png.swift`) and writes them to `store/screenshots/<set>/`. `SCREENSHOT_ALBUM` picks the album to feature. The local package defaults to Shot Down, with timed lyrics beside the first song. `SETS="ipad-13"` takes only that set. `SCREENSHOT_REUSE_BUILD=1` runs test-without-building against an existing up-to-date simulator test build. Verify the artwork, elapsed time, lyrics and orientation visually before release.
 
 **Screenshots of the main views** (`pnpm ios:screens`, `make screens`), for looking at the app after a UI change, not for the store. The `ScreenTour` UI test walks the main views on the demo library on simulators of its own ("Playarr Screens iphone", "ipad", "duo") and writes `screenshots/<device>/` (and `-sideways/`) at the repo root, replaced on every run and gitignored. `SCREENS="ipad"` takes one device. First, `scripts/screens-covers.mjs` looks the three demo albums up on MusicBrainz and fetches their real covers from the Cover Art Archive into `apps/ios/build/screens-covers/`, once. `ScreenTour` hands that folder to the app as `PLAYARR_DEMO_COVERS`, so these screenshots show real covers. The covers stay on this Mac: the app, the repo and the App Store screenshots keep the demo's drawn ones (`DemoArt.swift`), as the artwork isn't ours to publish. An album whose lookup fails is drawn.
 

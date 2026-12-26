@@ -2,7 +2,7 @@ import PlayarrAPI
 import SwiftUI
 
 /// Track menu → Show metadata: the song's fields and ids, each file with its source (and path, for admins), the
-/// file's tags, the sound analysis, and "Match again on MusicBrainz" or "Refresh in Lidarr" (admins).
+/// file's tags, the sound analysis, and "Match again on MusicBrainz" or "Refresh in library manager" (admins).
 public struct TrackMetadataSheet: View {
   @State private var model: TrackMetadataModel
   @Environment(\.dismiss) private var dismiss
@@ -79,18 +79,18 @@ public struct TrackMetadataSheet: View {
   }
 
   private func rematch(_ c: TrackCopyMetadata) -> some View {
-    let lidarr = c.source.kind == .lidarr
+    let manager = c.source.kind == .manager
     let busy = model.rematching == c.fileId
     return VStack(alignment: .leading, spacing: 8) {
       Button { Task { await model.rematch(c) } } label: {
         HStack(spacing: 8) {
-          // As the web's: Lidarr's "do it again", or MusicBrainz's Match again (a source's menu has the same).
+          // As the web's: Manager's "do it again", or MusicBrainz's Match again (a source's menu has the same).
           if busy {
             ProgressView().controlSize(.mini)
           } else {
-            Image(systemName: lidarr ? MenuAction.Kind.syncNow.systemImage : MenuAction.Kind.matchAgain.systemImage)
+            Image(systemName: manager ? MenuAction.Kind.syncNow.systemImage : MenuAction.Kind.matchAgain.systemImage)
           }
-          Text(MetadataFormat.rematchLabel(lidarr: lidarr, busy: busy))
+          Text(MetadataFormat.rematchLabel(manager: manager, busy: busy))
         }
         .font(.sans(.footnote))
         .padding(.horizontal, 14).frame(height: 32)
@@ -98,7 +98,7 @@ public struct TrackMetadataSheet: View {
       }
       .buttonStyle(.plain)
       .disabled(model.rematching != nil)
-      if busy && !lidarr { SlowLookup(what: "this album") }
+      if busy && !manager { SlowLookup(what: "this album") }
       if let outcome = model.outcomes[c.fileId] {
         Text(outcome.text).font(.sans(.footnote)).foregroundStyle(outcome.isError ? AnyShapeStyle(.danger) : AnyShapeStyle(.secondary))
       }

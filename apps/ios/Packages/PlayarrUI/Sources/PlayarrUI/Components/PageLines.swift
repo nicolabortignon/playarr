@@ -31,14 +31,14 @@ enum PageLines {
   static func artists(admin: Bool) -> Line { Line("Nobody on the roster yet.", libraryHint(admin: admin)) }
 
   private static func libraryHint(admin: Bool) -> String {
-    admin ? "Add Lidarr or a folder of music, and it shows up here." : "Music shows up here once an admin adds some."
+    admin ? "Add a music folder or connect a library manager to get started." : "Music shows up here once an admin adds some."
   }
 
   static func artist(_ name: String) -> Line { Line("Nothing by \(name) here yet.") }
   static let mixes = Line("Your mixes are on their way.", "They appear as you listen, and as Playarr learns your library.")
   static let stats = Line("No spins in this period yet.", "A song counts once it’s heard for 30 seconds.")
 
-  /// Nothing in the library for what was typed. `beyond`: what's out there beyond the library follows (Lidarr's
+  /// Nothing in the library for what was typed. `beyond`: what's out there beyond the library follows (Manager's
   /// results under it); `nothingAnywhere`: beyond was asked too and has nothing, so what to try instead.
   static func search(_ query: String, beyond: Bool = false, nothingAnywhere: Bool = false) -> Line {
     if nothingAnywhere {

@@ -44,6 +44,38 @@ function listenBrainz(similar: Partial<LbSimilarRecording>[]): string[] {
 }
 
 describe('Recommendations', () => {
+  it('uses private availability for playlist and Favorites suggestions, by release group and by name', async () => {
+    const seed = song(mbid(801), 'Airbag', 'Radiohead');
+    const recommendation = {
+      reference_mbid: seed.recordingId, recording_mbid: mbid(802), recording_name: 'Roads', artist_credit_name: 'Portishead',
+      release_name: 'Dummy', caa_id: 123, caa_release_mbid: mbid(803), score: 100,
+    };
+    const metadata = { [recommendation.recording_mbid]: { release: { release_group_mbid: mbid(804) } } };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.includes('similar-recordings') ? [recommendation] : metadata)),
+    ));
+    const availability = vi.fn(async () => ({ state: 'none' }));
+    const availabilityByName = vi.fn(async () => ({ state: 'partial', albumId: 5, have: 2 }));
+    const playlists = { get: async () => ({ items: [seed] }) } as unknown as Playlists;
+    const favorites = new Favorites(freshDb());
+    favorites.add(1, seed);
+    const recs = new Recommendations(playlists, favorites, { availability, availabilityByName } as unknown as Requests);
+    const viewer = { account: 1, library: libraryOf([seed]) };
+    const playlist = await recs.forPlaylist(viewer, 12, 0, undefined, true);
+    const liked = await recs.forFavorites(viewer, 0, undefined, true);
+    for (const result of [playlist, liked]) {
+      expect(result.missing[0]).toMatchObject({
+        title: 'Roads', availability: { state: 'partial', albumId: 5, have: 2 },
+        coverUrl: `/art/remote?url=${encodeURIComponent(`https://coverartarchive.org/release/${mbid(803)}/123-250.jpg`)}`,
+      });
+    }
+    expect(availability.mock.calls).toEqual(Array(2).fill([mbid(804), viewer.library, true]));
+    expect(availabilityByName.mock.calls).toEqual(Array(2).fill(['Portishead', 'Dummy', viewer.library, true]));
+    await recs.forFavorites(viewer);
+    expect(availability).toHaveBeenLastCalledWith(mbid(804), viewer.library, false);
+    expect(availabilityByName).toHaveBeenLastCalledWith('Portishead', 'Dummy', viewer.library, false);
+  });
+
   it('looks up songs known only from their tags on MusicBrainz, and asks ListenBrainz about them', async () => {
     const asked: string[] = [];
     vi.stubGlobal(

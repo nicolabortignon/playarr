@@ -7,3 +7,4 @@ apps/server/data
 !.env.example
 .git
 **/*.log
+review-media

@@ -134,7 +134,7 @@ private func cover(_ album: Int) -> String { "/art/album/\(album)/cover" }
   @Test func aFailedAskIsAskedAgainAtThePress() async {
     let api = FakeAPI.demoLibrary()
     let session = session(api)
-    api.fail(.post, "/api/lucky", status: 500, "Lidarr is down")
+    api.fail(.post, "/api/lucky", status: 500, "Manager is down")
     let model = FeelingLuckyModel(clock: TestClock())
     // As a press looks likely.
     let failed = session.nextLucky.get(still: false)

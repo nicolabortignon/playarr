@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Lidarr's name, URL and API key, with Test and Save.
-struct LidarrFormView: View {
-  @State var model: LidarrFormModel
+/// Manager's name, URL and API key, with Test and Save.
+struct ManagerFormView: View {
+  @State var model: ManagerFormModel
   let done: () -> Void
 
   var body: some View {
@@ -25,7 +25,7 @@ struct LidarrFormView: View {
           }
         }
       } footer: {
-        Text("In Lidarr: Settings → General → Security")
+        Text("In your library manager, open Settings → General → Security.")
       }
       if model.source != nil {
         Toggle("Use this source", isOn: $model.enabled)

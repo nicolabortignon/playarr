@@ -18,8 +18,8 @@ An account (`accounts` table; `Accounts` in `accounts/accounts.ts`) has:
 | `username` | 1 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit (`USERNAME` in `username.ts`). Matched in any case. |
 | `name` | the display name, up to 40 characters, whitespace collapsed |
 | `role` | `admin` or `member` |
-| `canRequest` | may request albums through Lidarr ([discover-and-requests.md](discover-and-requests.md)): true for `requestAccess` `on` and `ask` alike, so apps that predate `requestAccess` still offer Request |
-| `requestAccess` | how its requests go: `on` (straight to Lidarr), `ask` (each waits for an admin's approval; members only: an admin's own always go straight on, and an account made an admin stops asking first for good) or `off`. Stored as `can_request` with `ask_first`; an app that sends only `canRequest` keeps an account asking first while it may request |
+| `canRequest` | may add to a wishlist. True for `on`, `ask` and `wishlist`. |
+| `requestAccess` | `wishlist` saves privately without an automated search, `on` sends additions directly to the library manager, `ask` waits for admin approval (members only), `off` disables additions. A legacy update that sends only `canRequest: true` preserves the existing enabled mode. |
 | `sources` | `null` for every source, or a list of source ids (`account_sources`) |
 | `locked` | device settings a member may not change: `playback`, `appearance` (always empty for admins) |
 | `password_hash` | scrypt, or none (the account can't sign in yet) |
@@ -32,7 +32,9 @@ Rules the service enforces, each with a 409:
 - **The last password stays.** The only account with a password can't have it reset or be removed (`keepAPassword`). With no password left the server would be back in setup mode, where every request is the owner's, from anywhere. Give another account a password first.
 - **The owner comes first.** While in setup mode, accounts can't be created and passwords can't be reset: a setup code redeemed before the owner has a password would end setup mode and lock the owner out.
 
-Removing an account deletes its plays, mixes, favorites, playlists and ListenBrainz token; its sessions, setup codes, source list and its share in requests (`album_request_askers`) go with it by foreign key. Songs it added to others' collaborative playlists stay there, no longer saying who added them. A request nobody else asked for stays on admins' lists.
+In iOS and the web app, use **Settings → Accounts → You → Delete my account**. Confirm with the current password and the final Delete action. The server rechecks that the session and password still match after verification. A sole administrator must first arrange another administrator with a password. An admin can remove a different account through the usual management controls.
+
+Removing an account deletes its plays, mixes, favorites, playlists, personal wishlist, ListenBrainz token and Last.fm session. Its sessions, setup codes, source list and its share in requests (`album_request_askers`) go with it by foreign key. Songs it added to others' collaborative playlists stay there, no longer saying who added them. A request nobody else asked for stays on admins' lists.
 
 ### Passwords
 
@@ -134,7 +136,7 @@ What that means in practice ([api.md](api.md) lists every route):
 - **Admins** change settings: sources and folders, matching, requests, updates, how mixes are made, analysis, library refresh, rematching a file, and accounts; and they run Away from home's check of the public address. Members can read the source list (without connection settings) and Settings → Mixes, and get "Only an admin can change this".
 - **Each account** has its own ListenBrainz link and listening history (`requireOwn`), favorites, playlists (private unless shared with the server; a shared one its owner makes collaborative takes songs from everyone, who add, move and remove them, while the rest stays its owner's), mixes, radio and stats.
 - **Members** may rename themselves (only the name) and see and sign out their own devices.
-- **Requests** need the account's "can request" right; Discover itself is open to every signed-in account. A request belongs to whoever asked: members list and take back their own, admins see everyone's and approve or decline those from accounts that ask first.
+- **Wishlist** is independent of library access. Save only applies to any account and never enqueues a managed search or approval. To restrict playback to licensed examples, also select only the curated folder as that account’s library. Admins can reconfigure sources, so use a separate installation when testing administration. See the [API](api.md).
 - **File paths** in a song's metadata (Show metadata) appear only for admins.
 
 ### Each account's catalog

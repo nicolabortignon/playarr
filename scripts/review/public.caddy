@@ -1,0 +1,15 @@
+    # BEGIN Playarr public pages
+    @playarrPublic path /privacy /support /credits /playarr-site/*
+    handle @playarrPublic {
+        root * /config/playarr-public-RELEASE
+        header {
+            Cache-Control "no-cache"
+            X-Content-Type-Options "nosniff"
+            Referrer-Policy "no-referrer"
+            Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+        }
+        @playarrDocuments path /privacy /support /credits
+        rewrite @playarrDocuments {path}.html
+        file_server
+    }
+    # END Playarr public pages

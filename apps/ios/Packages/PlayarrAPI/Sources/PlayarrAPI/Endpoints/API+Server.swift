@@ -4,7 +4,7 @@ extension API {
         /// GET /api/server: id, name, version, minAppVersion, setup mode. Answered without signing in.
         public static func info() -> Endpoint<ServerInfo> { Endpoint(.get, "/api/server", timeout: 10) }
 
-        /// GET /api/health: Lidarr, media and library counts, and whether requests are on.
+        /// GET /api/health: Manager, media and library counts, and whether requests are on.
         public static func health() -> Endpoint<HealthStatus> { Endpoint(.get, "/api/health") }
 
         /// GET /api/musicbrainz/status: the MusicBrainz queue and its wait.

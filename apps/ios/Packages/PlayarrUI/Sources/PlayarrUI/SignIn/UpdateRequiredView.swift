@@ -17,6 +17,8 @@ public struct UpdateRequiredView: View {
             Label("Update Playarr", systemImage: "arrow.down.app")
         } description: {
             Text("\(serverName) needs Playarr \(minAppVersion) or later. This is \(appVersion): update it from the App Store or TestFlight.")
+        } actions: {
+            HelpAndPrivacyButton()
         }
     }
 }

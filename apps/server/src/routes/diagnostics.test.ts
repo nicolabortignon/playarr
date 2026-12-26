@@ -66,7 +66,7 @@ describe('GET /api/diagnostics', () => {
       schema: { version: LATEST_SCHEMA, latest: LATEST_SCHEMA },
       node: { version: process.version, uptimeSeconds: expect.any(Number), rssBytes: expect.any(Number), heapUsedBytes: expect.any(Number), heapTotalBytes: expect.any(Number) },
       sources: [
-        { id: 1, kind: 'lidarr', enabled: true, lastSyncAt: SYNCED_AT },
+        { id: 1, kind: 'manager', enabled: true, lastSyncAt: SYNCED_AT },
         { id: 2, kind: 'folder', access: 'ssh', enabled: true, lastError: 'connect ECONNREFUSED 192.168.1.103:22' },
       ],
       queues: {

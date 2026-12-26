@@ -130,18 +130,18 @@ public enum MetadataFormat {
   public static func meter(_ value: Double) -> Int { Int(Format.jsRound(min(1, max(0, value)) * 100)) }
 
   /// The file "Match again" acts on for the whole song: a folder file (the one that plays, if it's one), else a
-  /// Lidarr file (refreshed in Lidarr).
+  /// Manager file (refreshed in Manager).
   public static func primaryCopy(_ copies: [TrackCopyMetadata]) -> TrackCopyMetadata? {
     let folder = copies.filter { $0.source.kind == .folder }
     return folder.first { $0.playing } ?? folder.first ?? copies.first { $0.playing } ?? copies.first
   }
 
-  /// The button: "Match again on MusicBrainz", "Refresh in Lidarr", and while it works "Matching…", "Asking Lidarr…".
-  public static func rematchLabel(lidarr: Bool, busy: Bool) -> String {
-    switch (lidarr, busy) {
-    case (true, true): "Asking Lidarr…"
+  /// The button: "Match again on MusicBrainz", "Refresh in library manager", and while it works "Matching…", "Refreshing…".
+  public static func rematchLabel(manager: Bool, busy: Bool) -> String {
+    switch (manager, busy) {
+    case (true, true): "Refreshing…"
     case (false, true): "Matching…"
-    case (true, false): "Refresh in Lidarr"
+    case (true, false): "Refresh in library manager"
     case (false, false): "Match again on MusicBrainz"
     }
   }

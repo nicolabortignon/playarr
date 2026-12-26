@@ -4,14 +4,14 @@ import { pickShots, seedPlays, statusBarArgs, statusBarTime } from './screenshot
 
 test('statusBarTime is 9:41 on 13 January 2026 here, in ISO 8601 with this zone’s offset', () => {
   const time = statusBarTime();
-  assert.match(time, /^2026-01-13T09:41:00[+-]\d\d:\d\d$/);
+  assert.match(time, /^2026-01-13T09:41:00\.000[+-]\d\d:\d\d$/);
   const parsed = new Date(time);
   assert.deepEqual([parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), parsed.getHours(), parsed.getMinutes()], [2026, 0, 13, 9, 41]);
 });
 
 test('statusBarArgs fixes the clock, full bars and a full battery', () => {
-  assert.deepEqual(statusBarArgs('UDID', '2026-01-13T09:41:00+00:00'), [
-    'status_bar', 'UDID', 'override', '--time', '2026-01-13T09:41:00+00:00', '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3',
+  assert.deepEqual(statusBarArgs('UDID', '2026-01-13T09:41:00.000+00:00'), [
+    'status_bar', 'UDID', 'override', '--time', '2026-01-13T09:41:00.000+00:00', '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3',
     '--cellularMode', 'active', '--cellularBars', '4', '--operatorName', '', '--batteryState', 'charged', '--batteryLevel', '100',
   ]);
 });

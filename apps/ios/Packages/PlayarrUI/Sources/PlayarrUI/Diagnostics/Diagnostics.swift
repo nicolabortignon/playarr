@@ -57,7 +57,7 @@ struct Diagnostics: Equatable {
       app: "Playarr \(model.appVersion)",
       system: system(),
       server: server,
-      account: "\(session.account.role.rawValue)\(session.account.canRequest ? ", can request" : "")",
+      account: "\(session.account.role.rawValue)\(session.account.canRequest ? ", wishlist enabled" : "")",
       addresses: addresses(model.store),
       network: String(describing: player.network()),
       player: describe(player),

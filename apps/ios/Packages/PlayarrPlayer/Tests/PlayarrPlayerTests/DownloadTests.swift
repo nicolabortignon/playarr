@@ -26,6 +26,41 @@ struct DownloadTests {
     #expect(try Data(contentsOf: d.file) == body)
   }
 
+  /// Readers seek independently while the last chunk moves the partial file into the cache. Original files
+  /// move on HTTP completion, encoded files when the padding starts.
+  @Test(arguments: [false, true])
+  func concurrentReadersFollowTheFileAcrossCompletion(encoded: Bool) async throws {
+    let stream = encoded ? try Data(contentsOf: StreamPaddingTests.fixture) : body
+    let expected = encoded ? stream.prefix(Int(StreamPaddingTests.audioBytes)) : stream
+    let path = encoded ? "/stream/concurrent/aac" : "/stream/concurrent"
+    StubServer.serve(path, .init(body: stream, chunk: 4096, pause: .microseconds(100)))
+    let final = temporaryDirectory().appending(path: encoded ? "song.m4a" : "song.mp3")
+    let part = final.appendingPathExtension("part")
+    let d = Download(
+      request: StubServer.request(path), file: part, finalFile: final, endsAtPadding: encoded,
+      configuration: StubServer.configuration)
+
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for reader in 0..<12 {
+        group.addTask {
+          let start = reader * 137
+          var received = Data()
+          while true {
+            let chunk = try await d.bytes(at: Int64(start + received.count), maxLength: 1024 + reader)
+            if chunk.isEmpty { break }
+            received.append(chunk)
+          }
+          #expect(received == expected.dropFirst(start))
+        }
+      }
+      d.start()
+      try await group.waitForAll()
+    }
+    #expect(d.file == final)
+    #expect(!FileManager.default.fileExists(atPath: part.path))
+    #expect(try Data(contentsOf: final) == expected)
+  }
+
   /// An encoded stream's download ends where its padding starts (plan 2 §1): the bytes before it are the whole file.
   @Test func anEncodedStreamEndsAtItsPadding() async throws {
     let stream = try Data(contentsOf: StreamPaddingTests.fixture)
@@ -86,12 +121,12 @@ struct DownloadTests {
   /// A flaky connection that keeps giving some bytes before it breaks never runs out of tries: each break counts from
   /// the bytes that came before it.
   @Test func breaksBetweenBytesArrivingNeverRunOutOfTries() async throws {
-    StubServer.serve("/stream/7", .init(body: body, breakAfter: 10_000, breaks: 6))
-    let d = download("/stream/7")
+    StubServer.serve("/download-tests/retry-after-progress", .init(body: body, breakAfter: 10_000, breaks: 6))
+    let d = download("/download-tests/retry-after-progress")
     d.start()
     try await d.waitUntilFinished()
     #expect(try Data(contentsOf: d.file) == body)
-    #expect(StubServer.requests("/stream/7").count == 7)
+    #expect(StubServer.requests("/download-tests/retry-after-progress").count == 7)
   }
 
   /// How fast the bytes come in goes to the meter, from the first bytes (the wait for them is the server's).

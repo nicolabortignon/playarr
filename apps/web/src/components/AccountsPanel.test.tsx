@@ -3,7 +3,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../lib/api';
+import * as browserAccounts from '../lib/accounts';
+import { api, ApiError } from '../lib/api';
 import { INVITES_KEY, inviteFor, rememberInvite } from '../lib/invites';
 import { queryClient } from '../lib/queryClient';
 import { useToasts } from '../lib/toast';
@@ -32,6 +33,32 @@ const view = (path = '/settings/accounts') =>
   );
 
 describe('AccountsPanel', () => {
+  it('deletes the signed-in member only after confirmation and clears their session only on success', async () => {
+    vi.spyOn(api, 'server').mockResolvedValue(SERVER);
+    vi.spyOn(api, 'me').mockResolvedValue(SAM);
+    vi.spyOn(api, 'sessions').mockResolvedValue([]);
+    const remove = vi.spyOn(api, 'deleteMyAccount').mockRejectedValueOnce(new ApiError('That password is incorrect', 403)).mockResolvedValue(undefined);
+    const clear = vi.spyOn(browserAccounts, 'clearSession').mockResolvedValue(undefined);
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    const confirm = async (password: string) => {
+      const form = within(await screen.findByRole('dialog', { name: 'Delete my account' }));
+      fireEvent.change(form.getByLabelText('Current password'), { target: { value: password } });
+      fireEvent.click(form.getByRole('button', { name: 'Delete my account' }));
+      return within(await screen.findByRole('dialog', { name: 'Delete @sam permanently?' }));
+    };
+    const first = await confirm('wrong');
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(first.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('That password is incorrect')).toBeTruthy();
+    expect(clear).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Current password') as HTMLInputElement).value).toBe('');
+    const second = await confirm(' valid password ');
+    fireEvent.click(second.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(clear).toHaveBeenCalledWith(SAM.id));
+    expect(remove).toHaveBeenLastCalledWith(SAM.id, ' valid password ');
+  });
+
   it('leads the owner on to listening after inviting the household, their second first step', async () => {
     vi.spyOn(api, 'server').mockResolvedValue(SERVER);
     vi.spyOn(api, 'me').mockResolvedValue(NICOLA);
@@ -65,7 +92,7 @@ describe('AccountsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add account/ }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'App Review' } });
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'reviewer' } });
-    fireEvent.click(screen.getByLabelText('Can’t request albums')); // new accounts may request by default: not this one
+    fireEvent.click(screen.getByLabelText('Can’t add to wishlist')); // new accounts may request by default: not this one
     fireEvent.click(screen.getByLabelText('Appearance')); // may change Playback on their devices, not Appearance
     fireEvent.click(screen.getByLabelText('Only these sources'));
     fireEvent.click(await screen.findByLabelText('Creative Commons'));
@@ -171,11 +198,24 @@ describe('AccountsPanel, invites and actions', () => {
 
   it('gives each account its actions in words, Remove last; an invite has no devices', async () => {
     everyone();
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Nicola' }));
+    expect(menuItems()).toEqual(['Edit', 'Devices', 'New setup code']);
+    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(await screen.findByRole('button', { name: 'More for Sam' }));
     expect(menuItems()).toEqual(['Edit', 'Devices', 'New setup code', 'Remove']);
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'More for Jo' }));
     expect(menuItems()).toEqual(['Edit', 'Remove']);
+  });
+
+  it('can give an ordinary account a save-only wishlist independent of its source access', async () => {
+    const update = vi.spyOn(api, 'updateAccount').mockResolvedValue({ ...JO, requestAccess: 'wishlist' });
+    everyone();
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Jo' }));
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit' }));
+    fireEvent.click(screen.getByLabelText('Save only on this server, without searches or approvals'));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit Jo' })).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(3, expect.objectContaining({ canRequest: true, requestAccess: 'wishlist', sources: null })));
   });
 
   it('lets an admin make a member ask an admin first, which an admin never does', async () => {
@@ -184,12 +224,12 @@ describe('AccountsPanel, invites and actions', () => {
     // Jo may request (a server's answer without requestAccess): the form starts there.
     fireEvent.click(await screen.findByRole('button', { name: 'More for Jo' }));
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit' }));
-    expect((screen.getByLabelText('Can request albums') as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByLabelText('Asks an admin first: each request waits for approval'));
-    // An admin's own requests go straight to Lidarr: made one, the choice isn't there and they may request.
+    expect((screen.getByLabelText('Send additions to the library manager for search') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText('Require admin approval before the library manager searches'));
+    // An admin's own requests go straight to Manager: made one, the choice isn't there and they may request.
     fireEvent.click(screen.getByLabelText('Admin: also changes settings, sources and accounts'));
-    expect(screen.queryByLabelText('Asks an admin first: each request waits for approval')).toBeNull();
-    expect((screen.getByLabelText('Can request albums') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText('Require admin approval before the library manager searches')).toBeNull();
+    expect((screen.getByLabelText('Send additions to the library manager for search') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText('Member: listens'));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit Jo' })).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(3, expect.objectContaining({ role: 'member', canRequest: true, requestAccess: 'ask' })));
@@ -202,6 +242,6 @@ describe('AccountsPanel, invites and actions', () => {
     vi.spyOn(api, 'sessions').mockResolvedValue([]);
     vi.spyOn(api, 'sources').mockResolvedValue({ sources: [CC], canEdit: true });
     view();
-    expect(await screen.findByText('sam · member · requests need approval · every source')).toBeTruthy();
+    expect(await screen.findByText('sam · member · wishlist needs approval · every source')).toBeTruthy();
   });
 });

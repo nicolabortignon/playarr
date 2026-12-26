@@ -27,9 +27,10 @@ struct LibraryView: View {
         if downloads > 0 { row("Downloads", "arrow.down.to.line", .downloads, detail: String(downloads)) }
         row("Artists", "music.mic", .artists, detail: library.map { String($0.artists) })
         row("Albums", "square.stack", .albums(.artist), detail: library.map { String($0.albums) })
-        if let requests = discover?.requests, let count = requests.requests?.count, count > 0 {
+        if let discover, discover.showsWishlist {
+          let requests = discover.requests
           // With what's news there: arrived or declined since the last look, and for an admin what waits for an answer.
-          row("Requests", "binoculars", .requests, detail: String(count), news: requests.newsCount)
+          row("Wishlist", "binoculars", .requests, detail: requests.shown.map { String($0.count) }, news: requests.newsCount)
             .accessibilityIdentifier("library-requests")
         }
       }

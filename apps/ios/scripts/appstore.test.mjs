@@ -13,6 +13,7 @@ const LOC = 'loc1';
 const SET = 'set1';
 const env = {
   REVIEW_SERVER_URL: 'https://music.example.com', REVIEW_USERNAME: 'reviewer', REVIEW_PASSWORD: 'secret',
+  REVIEW_ADMIN_USERNAME: 'demo-admin', REVIEW_ADMIN_PASSWORD: 'admin-secret', REVIEW_TEST_DETAILS: 'Simulator test',
   REVIEW_CONTACT_FIRST_NAME: 'Ada', REVIEW_CONTACT_LAST_NAME: 'Lovelace', REVIEW_CONTACT_EMAIL: 'ada@example.com', REVIEW_CONTACT_PHONE: '+44 20 7946 0000',
 };
 const store = readStore();
@@ -165,4 +166,13 @@ test('submitForReview creates a submission, adds the version and submits; a subm
   const waiting = fakeApi({ [subs]: { data: [{ type: 'reviewSubmissions', id: 'r1', attributes: { state: 'WAITING_FOR_REVIEW' } }] } });
   assert.deepEqual(await submitForReview({ api: waiting, appId: APP, versionId: VERSION, log: quiet }), { submitted: false, state: 'WAITING_FOR_REVIEW' });
   assert.deepEqual(waiting.writes, []);
+});
+
+test('a review draft with another item stays untouched', async () => {
+  const api = fakeApi({
+    [`/v1/reviewSubmissions?filter[app]=${APP}&filter[platform]=IOS&limit=50`]: { data: [{ id: 'r1', attributes: { state: 'READY_FOR_REVIEW' } }] },
+    '/v1/reviewSubmissions/r1/items?include=appStoreVersion&limit=50': { data: [{ relationships: { appStoreVersion: { data: { id: 'other' } } } }] },
+  });
+  await assert.rejects(submitForReview({ api, appId: APP, versionId: VERSION, log: quiet }), /other review items/);
+  assert.deepEqual(api.writes, []);
 });

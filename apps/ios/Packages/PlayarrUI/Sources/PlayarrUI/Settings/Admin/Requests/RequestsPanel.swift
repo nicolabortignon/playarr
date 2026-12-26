@@ -18,18 +18,21 @@ public struct RequestsPanel: View {
       if !isAdmin {
         AdminOnlyNotice()
       } else if let info = model.info {
-        if !info.lidarr {
-          Text("Requests need a Lidarr source. You can add one in Sources.")
+        Section {
+          Text("Choose Save only in Settings → Accounts to let someone keep a wishlist without automatic searches. This works even without a library manager.")
+        }
+        if !info.manager {
+          Text("Automatic searches need a library manager. You can add one in Sources.")
         } else {
           if let notice = model.notice { InlineMessage(text: notice) }
-          Section("Requests") {
+          Section("Library manager") {
             Toggle(isOn: Binding(get: { info.enabled }, set: { on in Task { await model.setEnabled(on) } })) {
-              Text("Let people request albums")
-              Text("Off hides every Request button, for everyone, and Playarr refuses new requests.")
+              Text("Allow automatic searches")
+              Text("Send new wishlist additions to the library manager, after admin approval where required.")
             }
             Toggle(isOn: Binding(get: { info.searchOnAdd }, set: { on in Task { await model.setSearchOnAdd(on) } })) {
-              Text("Search for an album as soon as it’s requested")
-              Text("Off only adds the album to Lidarr as wanted, and Lidarr searches for it on its own schedule.")
+              Text("Search immediately")
+              Text("When off, the library manager searches for new albums on its own schedule.")
             }
           }
           destination(info)
@@ -40,7 +43,7 @@ public struct RequestsPanel: View {
         ProgressView()
       }
     }
-    .navigationTitle("Requests")
+    .navigationTitle("Wishlist")
     .task { if isAdmin { await model.load() } }
   }
 
@@ -64,7 +67,7 @@ public struct RequestsPanel: View {
       Text("Where new artists go")
     } footer: {
       Text(
-        "When a request brings in an artist Lidarr doesn’t have yet, it’s added with these. Artists already in Lidarr keep their own. \(RequestSettingsModel.defaultHelp)")
+        "The library manager uses these settings for new artists. Existing artists keep their settings. \(RequestSettingsModel.defaultHelp)")
     }
   }
 }

@@ -123,6 +123,80 @@ describe('account routes', () => {
     expect((left.json() as Account[]).map((a) => a.id)).toEqual([1]);
   });
 
+  describe('POST /api/accounts/me/delete', () => {
+    const url = '/api/accounts/me/delete';
+    const method = 'POST' as const;
+
+    it('requires the current member’s password, accepts no target id and signs out all of their devices', async () => {
+      const { app, sam, accounts, sessions, admin, member, as } = await setup();
+      const tablet = sessions.create(sam.id, 'Tablet', 'ios');
+      const headers = as(member);
+      const payload = { password: 'sams password' };
+      expect((await app.inject({ method, url, payload, headers: { 'x-playarr': '1' } })).statusCode).toBe(401);
+      expect((await app.inject({ method, url, headers, payload: {} })).statusCode).toBe(400);
+      expect((await app.inject({ method, url, headers, payload: { ...payload, id: 1 } })).statusCode).toBe(400);
+      expect((await app.inject({ method, url, headers, payload: { password: 'correct horse' } })).statusCode).toBe(403);
+      expect(accounts.get(sam.id)).toBeDefined();
+      expect((await app.inject({ method, url, headers, payload })).statusCode).toBe(204);
+      expect(accounts.get(sam.id)).toBeUndefined();
+      expect(accounts.setupMode()).toBe(false);
+      expect(sessions.resolve(member)).toBeUndefined();
+      expect(sessions.resolve(tablet.token)).toBeUndefined();
+      expect(sessions.resolve(admin)?.accountId).toBe(1);
+    });
+
+    it('requires another admin with a password before an admin deletes their own account', async () => {
+      const { app, accounts, sam, admin, as } = await setup();
+      const remove = () => app.inject({ method, url, headers: as(admin), payload: { password: 'correct horse' } });
+      expect((await remove()).statusCode).toBe(409);
+      accounts.create({ username: 'invited', name: 'Invited', role: 'admin', canRequest: false, sources: null });
+      const waiting = await remove();
+      expect(waiting.statusCode).toBe(409);
+      expect(waiting.json().error).toContain('set their password');
+      accounts.update(sam.id, { role: 'admin' });
+      expect((await app.inject({ method: 'DELETE', url: '/api/accounts/1', headers: as(admin) })).statusCode).toBe(409);
+      expect((await remove()).statusCode).toBe(204);
+      expect(accounts.setupMode()).toBe(false);
+      expect(await accounts.verify('sam', 'sams password')).toMatchObject({ role: 'admin' });
+    });
+
+    it('rejects setup mode and a session revoked while checking the password', async () => {
+      const unclaimed = await setup({ claimed: false });
+      const payload = { password: 'sams password' };
+      expect((await unclaimed.app.inject({ method, url, payload, headers: { 'x-playarr': '1' } })).statusCode).toBe(401);
+      const { accounts, sessions, sam, member } = await setup();
+      const session = sessions.resolve(member)!;
+      const deletion = accounts.removeSelf(sam.id, session.id, payload.password);
+      sessions.removeAll(sam.id);
+      await expect(deletion).rejects.toMatchObject({ status: 401 });
+      expect(accounts.get(sam.id)).toBeDefined();
+    });
+
+    it('keeps browser origin protection and expires this account’s cookies on deletion', async () => {
+      const { app, sam, member } = await setup();
+      const payload = { password: 'sams password' };
+      const cookie = `playarr_session=${member}`;
+      expect((await app.inject({ method, url, payload, headers: { cookie } })).statusCode).toBe(403);
+      const headers = { cookie, 'x-playarr': '1' };
+      expect((await app.inject({ method, url, headers, payload: { ...payload, expectedAccountId: 1 } })).statusCode).toBe(409);
+      const result = await app.inject({ method, url, headers, payload: { ...payload, expectedAccountId: sam.id } });
+      expect(result.statusCode).toBe(204);
+      expect(result.headers['set-cookie']).toEqual([expect.stringContaining('playarr_session=;'), expect.stringContaining(`playarr_kept_${sam.id}=;`)]);
+    });
+
+    it('keeps an active admin after another admin’s password was reset', async () => {
+      const { app, accounts, sam, member, admin, as } = await setup();
+      accounts.update(sam.id, { role: 'admin' });
+      const reset = (id: number, token: string) => app.inject({ method, url: `/api/accounts/${id}/reset`, headers: as(token) });
+      expect((await reset(1, member)).statusCode).toBe(200);
+      expect((await reset(sam.id, admin)).statusCode).toBe(401);
+      expect((await reset(sam.id, member)).statusCode).toBe(409);
+      const result = await app.inject({ method, url, headers: as(member), payload: { password: 'sams password' } });
+      expect(result.statusCode).toBe(409);
+      expect(accounts.setupMode()).toBe(false);
+    });
+  });
+
   it('lists and ends sessions, for the account itself or an admin', async () => {
     const { app, sam, admin, member, as } = await setup();
     const listed = await app.inject({ url: `/api/accounts/${sam.id}/sessions`, headers: as(member) });

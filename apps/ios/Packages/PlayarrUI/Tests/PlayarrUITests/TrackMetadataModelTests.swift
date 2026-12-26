@@ -18,7 +18,7 @@ import Testing
     await hidden.load()
     #expect(hidden.primary == nil)
     let admin = FakeAPI()
-    admin.on(.get, "/api/tracks/700/metadata", MetadataFormatTests.metadata(copies: [folder, MetadataFormatTests.copy(2, kind: .lidarr)]))
+    admin.on(.get, "/api/tracks/700/metadata", MetadataFormatTests.metadata(copies: [folder, MetadataFormatTests.copy(2, kind: .manager)]))
     let shown = model(admin)
     await shown.load()
     #expect(shown.primary?.fileId == 1)
@@ -26,14 +26,14 @@ import Testing
     #expect(!shown.offersRematch(for: shown.metadata!.copies[0]))
   }
 
-  @Test func saysWhatLidarrSaid() async {
+  @Test func saysWhatManagerSaid() async {
     let api = FakeAPI()
-    api.on(.get, "/api/tracks/700/metadata", MetadataFormatTests.metadata(copies: [MetadataFormatTests.copy(5, kind: .lidarr)]))
-    api.on(.post, "/api/files/5/rematch", json: #"{"kind":"lidarr","message":"Lidarr is refreshing Massive Attack from MusicBrainz"}"#)
+    api.on(.get, "/api/tracks/700/metadata", MetadataFormatTests.metadata(copies: [MetadataFormatTests.copy(5, kind: .manager)]))
+    api.on(.post, "/api/files/5/rematch", json: #"{"kind":"manager","message":"Manager is refreshing Massive Attack from MusicBrainz"}"#)
     let m = model(api)
     await m.load()
     await m.rematch(m.metadata!.copies[0])
-    #expect(m.outcomes[5] == .init(text: "Lidarr is refreshing Massive Attack from MusicBrainz", isError: false))
+    #expect(m.outcomes[5] == .init(text: "Manager is refreshing Massive Attack from MusicBrainz", isError: false))
     #expect(log.invalidated == CacheFamily.allCases)
   }
 

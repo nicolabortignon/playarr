@@ -25,13 +25,13 @@ describe('PageHeader', () => {
       <PageHeader
         title="Requests"
         kicker="Library"
-        description="Albums you asked Lidarr to find."
+        description="Albums you asked Manager to find."
         actions={<Button>Tune your mixes</Button>}
       />,
     );
     expect(screen.getByRole('button', { name: 'Tune your mixes' })).toBeTruthy();
     expect(screen.getByText('Library')).toBeTruthy();
-    expect(screen.getByText('Albums you asked Lidarr to find.')).toBeTruthy();
+    expect(screen.getByText('Albums you asked Manager to find.')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Requests');
   });
 });

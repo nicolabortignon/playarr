@@ -45,7 +45,7 @@ public object Api {
     /** GET /api/server: id, name, version, the oldest apps it serves, setup mode. Answered without signing in. */
     public fun info(): Endpoint<ServerInfo> = get("/api/server", timeoutMillis = 10_000)
 
-    /** GET /api/health: Lidarr, media and library counts, and whether requests are on. */
+    /** GET /api/health: Media, library counts and the active account's wishlist access. */
     public fun health(): Endpoint<HealthStatus> = get("/api/health")
   }
 
@@ -144,13 +144,16 @@ public object Api {
     @Serializable internal data class RecordingIds(val recordingIds: List<String>)
   }
 
-  /** Album requests (Lidarr), when requests are on and the account may request (`Account.requestAccess`). */
+  /** Wishlist additions, saved on the server or sent to the library manager according to account access. */
   public object Requests {
     public fun list(): Endpoint<List<AlbumRequest>> = get("/api/requests")
+    /** A save-only account must never start a search if its access changes while the TV is open. */
+    public fun saveWish(album: AlbumRef): Endpoint<AlbumRequest> = send(HttpMethod.POST, "/api/wishlist", album)
+    public fun removeWish(mbid: String): Endpoint<NoContent> = call(HttpMethod.DELETE, "/api/wishlist/${segment(mbid)}")
     public fun request(album: AlbumRef): Endpoint<AlbumRequest> = send(HttpMethod.POST, "/api/requests", album)
     public fun remove(mbid: String): Endpoint<NoContent> = call(HttpMethod.DELETE, "/api/requests/${segment(mbid)}")
 
-    /** The account has looked at these of its requests as they are now (the badge on Requests). */
+    /** The account has seen the latest changes to these wishlist entries. */
     public fun seen(mbids: List<String>): Endpoint<NoContent> = send(HttpMethod.POST, "/api/requests/seen", RequestsSeen(mbids = mbids))
   }
 

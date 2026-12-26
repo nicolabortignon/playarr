@@ -12,6 +12,7 @@
 //                                     rating, price, availability, review details, screenshots, build), submit
 //                                     for review; released automatically once approved. --dry-run changes nothing
 //                                     and prints what it would change. Safe to run again.
+//   node scripts/release.mjs check-review   verify the demo logins without contacting Apple
 //   node scripts/release.mjs check-store
 //                                     only check store/ against Apple's limits, offline
 //
@@ -277,46 +278,91 @@ export function withMarketingVersion(xcconfig, version) {
   return xcconfig.replace(/^MARKETING_VERSION = .+$/m, `MARKETING_VERSION = ${version}`);
 }
 
-/** What's wrong with the demo account for App Review, from GET /api/server, its account and its albums. */
-export function reviewerProblems(server, account, albums) {
+/** Check the same save-only policy and licensed folder for both roles. The admin sees every configured source. */
+export function reviewerProblems(account, role, sources, health, albums) {
   const problems = [];
-  if (server.setup) problems.push('the server is still in setup mode');
-  if (account.role !== 'member') problems.push(`the demo account is an ${account.role}; it must be a member`);
-  if (account.canRequest) problems.push('the demo account may request albums; turn that off in Settings → Accounts');
-  if (!account.sources?.length) problems.push('the demo account hears every source; give it only the Creative Commons folder');
-  if (!albums.length) problems.push('the demo account sees no albums');
+  if (account.role !== role) problems.push(`expected a ${role} login`);
+  if (account.requestAccess !== 'wishlist' || !account.canRequest || !health.wishlistOnly || !health.requests) {
+    problems.push('choose Save only in Settings → Accounts → Wishlist');
+  }
+  const [source] = sources;
+  if (sources.length !== 1 || source.kind !== 'folder' || !source.enabled || source.name !== 'Creative Commons' || source.error) {
+    problems.push('the isolated server must have just the working Creative Commons folder');
+  } else if (role === 'member' && (account.sources?.length !== 1 || account.sources[0] !== source.id)) {
+    problems.push('give the member only the Creative Commons folder');
+  }
+  if (role === 'admin' && (source?.writable !== false || (source?.settings?.access ?? 'local') !== 'local')) {
+    problems.push('mount the Creative Commons folder read-only on the server');
+  }
+  if (health.manager) problems.push('disconnect automated acquisition from the review server');
+  for (const title of ['Cylinders', 'Shot Down', 'Neon Nights']) {
+    if (!albums.some((album) => album.title === title && album.trackCount > 0)) problems.push(`missing playable album ${title}`);
+  }
   return problems;
 }
 
-/** Sign in to the demo server as the reviewer would, check the account, and sign out again. */
-async function checkReviewer(env) {
-  const base = (env.REVIEW_SERVER_URL ?? '').replace(/\/+$/, '');
-  if (!/^https:\/\/[^/]+/.test(base)) fail("Set REVIEW_SERVER_URL to the demo server's https:// address (in .env, or the GitHub secrets in CI).");
+/** Use only credentials created on the isolated server. Refuse redirects and check its id before either login. */
+export async function checkReviewer(env, send = fetch) {
+  const required = ['REVIEW_SERVER_URL', 'REVIEW_SERVER_ID', 'REVIEW_USERNAME', 'REVIEW_PASSWORD', 'REVIEW_ADMIN_USERNAME', 'REVIEW_ADMIN_PASSWORD'];
+  const missing = required.filter((name) => !env[name]);
+  if (missing.length) throw new Error(`Set ${missing.join(', ')} for the isolated review server`);
+  if (env.REVIEW_USERNAME.toLowerCase() === env.REVIEW_ADMIN_USERNAME.toLowerCase() || env.REVIEW_PASSWORD === env.REVIEW_ADMIN_PASSWORD) {
+    throw new Error('Use two separate review accounts with different passwords');
+  }
+  const base = URL.parse(env.REVIEW_SERVER_URL);
+  if (!base || base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.pathname !== '/') {
+    throw new Error('REVIEW_SERVER_URL must be the HTTPS origin of the isolated review server');
+  }
   const call = async (method, path, { token, body } = {}) => {
-    const res = await fetch(`${base}${path}`, {
-      method,
-      headers: { 'X-Playarr': '1', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
+    const res = await send(base.origin + path, {
+      method, redirect: 'error',
+      headers: { 'X-Playarr': '1', 'X-Playarr-API': '2', ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
-    }).catch((err) => fail(`${base} doesn't answer (${err.cause?.code ?? err.message}): App Review couldn't sign in either.`));
-    const json = res.status === 204 ? null : await res.json().catch(() => null);
-    if (!res.ok) fail(`${method} ${base}${path} answered ${res.status}${json?.error ? `: ${json.error}` : ''}`);
-    return json;
+    });
+    if (!res.ok) throw new Error(`App Review check failed at ${method} ${path} (HTTP ${res.status})`);
+    return res.status === 204 ? null : res.json();
   };
   const server = await call('GET', '/api/server');
-  const { token, account } = await call('POST', '/api/auth/sign-in', {
-    body: { username: env.REVIEW_USERNAME, password: env.REVIEW_PASSWORD, device: 'App Store release check', platform: 'script' },
-  });
-  try {
-    const albums = await call('GET', '/api/albums?limit=50', { token });
-    const problems = reviewerProblems(server, account, albums);
-    if (problems.length) fail(`The demo account isn't ready for App Review:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-    console.log(`  ✓ ${account.username} signs in to "${server.name}" (${server.version}): a member with no requests, ${albums.length}${albums.length === 50 ? '+' : ''} albums`);
-  } finally {
-    await call('POST', '/api/auth/sign-out', { token });
+  if (server.id !== env.REVIEW_SERVER_ID || server.setup !== false) {
+    throw new Error('The review server ID does not match or setup is incomplete. No credentials sent.');
+  }
+  for (const [role, username, password] of [
+    ['member', env.REVIEW_USERNAME, env.REVIEW_PASSWORD],
+    ['admin', env.REVIEW_ADMIN_USERNAME, env.REVIEW_ADMIN_PASSWORD],
+  ]) {
+    const { token, account } = await call('POST', '/api/auth/sign-in', {
+      body: { username, password, device: 'App Store release check', platform: 'script' },
+    });
+    try {
+      const { sources } = await call('GET', '/api/settings/sources', { token });
+      const health = await call('GET', '/api/health', { token });
+      const albums = await call('GET', '/api/albums', { token });
+      const problems = reviewerProblems(account, role, sources, health, albums);
+      if (problems.length) throw new Error(`Review ${role} account needs attention. ${problems.join('. ')}`);
+      await call('GET', '/api/wishlist', { token });
+      // Test the same first song as the review notes. A catalog can be present when its disk is missing.
+      const album = albums.find((a) => a.title === 'Shot Down');
+      const { tracks } = await call('GET', `/api/albums/${album.id}`, { token });
+      const song = tracks.find((t) => t.title === 'Shot Down');
+      if (!song?.fileId || !song?.id) throw new Error('The featured review song is missing');
+      const audio = await send(`${base.origin}/stream/${song.fileId}`, {
+        method: 'GET', redirect: 'error', signal: AbortSignal.timeout(20_000),
+        headers: { 'X-Playarr-API': '2', Authorization: `Bearer ${token}`, Range: 'bytes=0-4095' },
+      });
+      if (audio.status !== 206 || !audio.headers.get('content-type')?.startsWith('audio/') ||
+          !/^bytes 0-4095\//.test(audio.headers.get('content-range') ?? '')) {
+        await audio.body?.cancel();
+        throw new Error('The featured audio must support byte ranges through the review server');
+      }
+      if ((await audio.arrayBuffer()).byteLength !== 4096) throw new Error('The featured song returned an incomplete range');
+      const { lyrics } = await call('GET', `/api/tracks/${song.id}/lyrics`, { token });
+      if (lyrics?.source !== 'file' || !lyrics.synced?.length) throw new Error('Missing licensed timed lyrics for the featured song');
+    } finally {
+      await call('POST', '/api/auth/sign-out', { token });
+    }
   }
 }
-
 /** The version to release: `wanted` (set in Base.xcconfig and committed when it's new), or the one there. */
 function marketingVersion(wanted, dryRun) {
   const current = marketingVersionIn(readFileSync(XCCONFIG, 'utf8'));
@@ -377,7 +423,7 @@ async function release(args) {
   reviewDetailAttributes(env, fillNotes(store.text.notes, env));
   console.log("  ✓ Text, settings and screenshots are within Apple's limits");
 
-  step(`Signing in to ${env.REVIEW_SERVER_URL ?? 'the demo server'} as App Review will`);
+  step('Checking both isolated App Review logins and wishlists');
   await checkReviewer(env);
 
   if (sh('git', ['status', '--porcelain']) && !dryRun) fail('Commit or stash your changes first: an App Store build is made from a commit.');
@@ -420,7 +466,13 @@ function step(message) {
 
 if (import.meta.main) {
   const [name, ...args] = process.argv.slice(2);
-  const commands = { beta, device, release: () => release(args), 'check-store': async () => checkStore() };
-  const command = commands[name] ?? (() => fail('Usage: node scripts/release.mjs beta | device | release [X.Y.Z] [--dry-run] | check-store'));
+  const commands = {
+    beta, device, release: () => release(args), 'check-store': async () => checkStore(),
+    'check-review': async () => {
+      await checkReviewer(process.env);
+      console.log('Both review accounts passed the access, audio and lyric checks and signed out.');
+    },
+  };
+  const command = commands[name] ?? (() => fail('Usage: node scripts/release.mjs beta | device | release [X.Y.Z] [--dry-run] | check-store | check-review'));
   await command().catch((err) => fail(err.message));
 }

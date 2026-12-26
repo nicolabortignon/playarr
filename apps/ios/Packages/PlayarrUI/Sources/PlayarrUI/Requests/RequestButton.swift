@@ -2,8 +2,8 @@ import PlayarrAPI
 import SwiftUI
 
 /// One control for every state of an album that may not be in the library yet (components/Discover.tsx): Request →
-/// Requesting… (Looking up…) → Pending (the account asks an admin first, and they haven't answered) → Searching → 42% →
-/// Importing → In library; Try again when Lidarr has found nothing or failed; "3/12" and Request for an album partly
+/// Adding… (Looking up…) → Pending (the account asks an admin first, and they haven't answered) → Searching → 42% →
+/// Importing → In library; Try again when Manager has found nothing or failed; "3/12" and Request for an album partly
 /// here. What can be tapped is a pill button, what only says how it's going a `StatusBadge`. Hidden where nothing may be
 /// asked for.
 public struct RequestButton: View {
@@ -33,7 +33,10 @@ public struct RequestButton: View {
 
   public var body: some View {
     if let context {
-      control(context.requests.buttonState(for: album, availability: availability, allowed: context.gate.allowsRequests), context.requests)
+      control(
+        context.requests.buttonState(
+          for: album, availability: availability, allowed: context.gate.allowsRequests, wishlistOnly: context.gate.wishlistOnly),
+        context.requests)
     }
   }
 
@@ -42,6 +45,8 @@ public struct RequestButton: View {
     switch state {
     case .hidden:
       EmptyView()
+    case .saved:
+      status(state, spokenAs: "Saved to wishlist", systemImage: "checkmark")
     case .requesting:
       // Pending: the verb with an ellipsis and a spinner. In a card nothing can be pressed meanwhile, so it's a
       // status (the web's too); in the action row the button stays, disabled, so the row doesn't change shape.
@@ -63,7 +68,7 @@ public struct RequestButton: View {
     case .partial(let count, let summary, let albumId, let canRequest):
       partial(count: count, summary: summary, albumId: albumId, canRequest: canRequest, requests)
     case .request:
-      // Binoculars, as the web's: Lidarr goes looking for it, apart from Download's arrow beside it on an album page.
+      // Binoculars, as the web's: Manager goes looking for it, apart from Download's arrow beside it on an album page.
       ask(state, variant: .primary, systemImage: Self.requestImage, requests)
     case .searchAgain:
       ask(state, variant: .secondary, systemImage: "clock", requests)
@@ -78,16 +83,23 @@ public struct RequestButton: View {
     }
   }
 
-  /// A button that asks Lidarr for the album. In a card Request is the main action (`variant`); in the action row
+  /// A button that asks Manager for the album. In a card Request is the main action (`variant`); in the action row
   /// Play is, so it's outlined there, and asks for the rest of the album.
   @ViewBuilder
   private func ask(
     _ state: RequestButtonState, variant: PillVariant, systemImage: String?, warning: Bool = false, _ requests: RequestsModel
   ) -> some View {
-    let button = Button { requests.request(album) } label: {
+    let wishlistOnly = context?.gate.wishlistOnly == true
+    let button = Button { requests.request(album, wishlistOnly: wishlistOnly) } label: {
       switch placement {
-      case .inline: title(state.label, systemImage: systemImage, warning: warning)
-      case .actionRow(compact: false): title(state.restLabel, systemImage: systemImage, warning: warning)
+      case .inline where state == .request:
+        ViewThatFits(in: .horizontal) {
+          title(state.label, systemImage: systemImage, warning: warning)
+          Text(state.label)
+          Image(systemName: Self.requestImage)
+        }
+        .accessibilityLabel(state.label)
+      case .inline, .actionRow(compact: false): title(state.label, systemImage: systemImage, warning: warning)
       case .actionRow(compact: true): icon(systemImage, warning: warning)
       }
     }
@@ -97,7 +109,7 @@ public struct RequestButton: View {
     case .actionRow(compact: false):
       button.buttonStyle(.pill(.secondary, size: .large)).help(state.help ?? "")
     case .actionRow(compact: true):
-      button.buttonStyle(.outlinedIcon).accessibilityLabel(state.restLabel).help(state.help ?? "")
+      button.buttonStyle(.outlinedIcon).accessibilityLabel(state.label).help(state.help ?? "")
     }
   }
 
@@ -130,11 +142,13 @@ public struct RequestButton: View {
         StatusBadge(text: count, tone: .quiet).accessibilityLabel(summary).help(summary)
       }
       if canRequest {
-        Button { requests.request(album) } label: {
-          if withIcon { Label("Request", systemImage: Self.requestImage) } else { Text("Request") }
+        let wishlistOnly = context?.gate.wishlistOnly == true
+        Button { requests.request(album, wishlistOnly: wishlistOnly) } label: {
+          if withIcon { Label("Add to wishlist", systemImage: Self.requestImage) } else { Image(systemName: Self.requestImage) }
         }
         .buttonStyle(.pill(.primary, size: .small))
-        .help("Request the whole album")
+        .accessibilityLabel("Add to wishlist")
+        .help("Add to wishlist")
       }
     }
   }

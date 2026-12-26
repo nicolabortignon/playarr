@@ -56,7 +56,7 @@ export function diagnosticsRoutes(
         // Of their settings, only a folder's access (where it is): never a path, host or secret.
         sources: deps.store.listSources().map((s) => ({
           id: s.id,
-          kind: s.kind,
+          kind: s.kind === 'folder' ? 'folder' : 'manager',
           ...(s.kind === 'folder' ? { access: ACCESS.find((a) => a === s.settings.access) ?? 'local' } : {}),
           enabled: s.enabled,
           lastSyncAt: s.lastSyncAt,

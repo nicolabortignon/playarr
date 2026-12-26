@@ -20,6 +20,7 @@ import Testing
         #expect(request.url?.absoluteString == "http://\(host)/api/server")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
         #expect(request.value(forHTTPHeaderField: "X-Playarr") == "1")
+        #expect(request.value(forHTTPHeaderField: "X-Playarr-API") == "2")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == nil)
     }

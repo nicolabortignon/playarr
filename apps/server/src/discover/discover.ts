@@ -24,7 +24,7 @@ const VERSION_WORDS = /\b(remix|mix|live|edit|version|dub|bootleg|cover|instrume
 /**
  * Search beyond the library:
  * - artists & albums: Lidarr's metadata search (results carry MusicBrainz ids, ready to request), or MusicBrainz
- *   itself on a server without Lidarr, so search never stops at the library
+ *   itself for a private wishlist or a server without Lidarr
  * - songs: Deezer (popularity-ranked); their album is resolved to MusicBrainz when requested
  *
  * What's out there is the same for everyone; the links into the library (an artist's page, an album's) come from
@@ -38,12 +38,12 @@ export class Discover {
     private readonly requests: Requests,
   ) {}
 
-  async search(query: string, library: LibraryView, signal?: AbortSignal): Promise<DiscoverResults> {
+  async search(query: string, library: LibraryView, signal?: AbortSignal, wishlistOnly = false): Promise<DiscoverResults> {
     const q = query.trim();
     if (q.length < 2) return { artists: [], albums: [], tracks: [] };
     const nq = normalize(q);
 
-    const lidarr = this.lidarr.configured;
+    const lidarr = !wishlistOnly && this.lidarr.configured;
     const [hits, deezer] = await Promise.allSettled([lidarr ? this.lidarr.search(q) : Promise.resolve([]), searchDeezerTracks(q, signal)]);
     if (hits.status === 'rejected' && deezer.status === 'rejected') {
       throw new Error(`Search failed: ${(hits.reason as Error).message}`);
@@ -70,12 +70,12 @@ export class Discover {
     const songArtist = songs.find((s) => nq.includes(normalize(s.artist.name)))?.artist.name;
 
     if (!lidarr) {
-      const found = await this.searchMusicBrainz(q, nq, songArtist, library, signal);
+      const found = await this.searchMusicBrainz(q, nq, songArtist, library, signal, wishlistOnly);
       if (!found && deezer.status === 'rejected') throw new Error(`Search failed: ${(deezer.reason as Error).message}`);
       const artists = found?.artists ?? [];
       const albums = found?.albums ?? [];
       const knownMbids = new Map([...albums.map((a) => [normalize(a.artistName), a.artistMbid] as const), ...artists.map((a) => [normalize(a.name), a.mbid] as const)]);
-      return { artists, albums, tracks: await Promise.all(songs.map((t) => this.deezerTrack(t, knownMbids, library))) };
+      return { artists, albums, tracks: await Promise.all(songs.map((t) => this.deezerTrack(t, knownMbids, library, wishlistOnly))) };
     }
 
     // Artists: Lidarr matches by name, so keep the ones the query actually names.
@@ -108,7 +108,7 @@ export class Discover {
     return {
       artists: await Promise.all(lookupArtists.slice(0, 6).map((a) => this.toArtist(a, library))),
       albums: await Promise.all(albums.map((a) => this.lookupAlbum(a, library))),
-      tracks: await Promise.all(songs.map((t) => this.deezerTrack(t, knownMbids, library))),
+      tracks: await Promise.all(songs.map((t) => this.deezerTrack(t, knownMbids, library, wishlistOnly))),
     };
   }
 
@@ -122,7 +122,8 @@ export class Discover {
     nq: string,
     songArtist: string | undefined,
     library: LibraryView,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    wishlistOnly: boolean,
   ): Promise<{ artists: DiscoverArtist[]; albums: DiscoverAlbum[] } | undefined> {
     const found = await this.mb.searchArtists(q, signal).catch(() => undefined);
     let named = (found ?? []).filter((a) => {
@@ -167,18 +168,18 @@ export class Discover {
       albums: await Promise.all(
         albums.map((rg) => {
           const lead = rg['artist-credit']?.[0]?.artist;
-          return this.mbAlbum(rg, owner?.name ?? creditName(rg['artist-credit']), owner?.id ?? lead?.id ?? '', library);
+          return this.mbAlbum(rg, owner?.name ?? creditName(rg['artist-credit']), owner?.id ?? lead?.id ?? '', library, wishlistOnly);
         }),
       ),
     };
   }
 
   /** Name → MusicBrainz artist, for links from songs that only know a name: library, Lidarr, then MusicBrainz. */
-  async findArtist(name: string, library: LibraryView, signal?: AbortSignal): Promise<ArtistMatch | undefined> {
+  async findArtist(name: string, library: LibraryView, signal?: AbortSignal, wishlistOnly = false): Promise<ArtistMatch | undefined> {
     const owned = await library.artistByName(name);
     if (owned) return { mbid: owned.mbid, artistId: owned.id };
     const want = normalize(name);
-    const hits = await this.lidarr.search(name).catch(() => []);
+    const hits = wishlistOnly ? [] : await this.lidarr.search(name).catch(() => []);
     let mbid = hits.find((h) => h.artist && normalize(h.artist.artistName) === want)?.artist?.foreignArtistId;
     if (!mbid) {
       const found = await this.mb.searchArtists(name, signal).catch(() => []);
@@ -191,14 +192,15 @@ export class Discover {
    * Artists like this one, from ListenBrainz (who real listeners play alongside them), most similar first.
    * Those in the library carry their Playarr id and photo; the others a Deezer photo where it has one.
    */
-  async similarArtists(mbid: string, library: LibraryView, signal?: AbortSignal): Promise<DiscoverArtist[]> {
+  async similarArtists(mbid: string, library: LibraryView, signal?: AbortSignal, wishlistOnly = false): Promise<DiscoverArtist[]> {
     const similar = (await similarArtists(mbid, signal)).slice(0, SIMILAR_ARTISTS);
     const owned = new Map((await library.artists()).map((a) => [a.id, a]));
     return mapLimit(similar, 4, async (s): Promise<DiscoverArtist> => {
       const artistId = await library.artistIdByMbid(s.artist_mbid);
       const mine = artistId !== undefined ? owned.get(artistId) : undefined;
-      const imageUrl =
-        mine?.imageUrl ?? remoteArtUrl(await deezerArtistPicture(s.name, normalize, signal).catch(() => undefined));
+      // A catalog artist's portrait (or an album used in its place) can make a new request to the library manager.
+      const picture = wishlistOnly && mine?.imageUrl?.match(/^\/art\/(artist|album)\//) ? undefined : mine?.imageUrl;
+      const imageUrl = picture ?? remoteArtUrl(await deezerArtistPicture(s.name, normalize, signal).catch(() => undefined));
       return {
         mbid: s.artist_mbid,
         name: mine?.name ?? s.name,
@@ -210,9 +212,9 @@ export class Discover {
     });
   }
 
-  async artist(mbid: string, library: LibraryView, signal?: AbortSignal): Promise<DiscoverArtistDetail> {
+  async artist(mbid: string, library: LibraryView, signal?: AbortSignal, wishlistOnly = false): Promise<DiscoverArtistDetail> {
     const [info, groups] = await Promise.allSettled([
-      this.lidarr.artistByMbid(mbid),
+      wishlistOnly ? undefined : this.lidarr.artistByMbid(mbid),
       this.mb.artistReleaseGroups(mbid, signal),
     ]);
     const lookup = info.status === 'fulfilled' ? info.value : undefined;
@@ -227,7 +229,7 @@ export class Discover {
         .filter((rg) => ['Album', 'EP'].includes(rg['primary-type'] ?? ''))
         .filter((rg) => !(rg['secondary-types'] ?? []).some((t) => HIDDEN_SECONDARY.has(t)))
         .sort(byNewest)
-        .map((rg) => this.mbAlbum(rg, name, mbid, library)),
+        .map((rg) => this.mbAlbum(rg, name, mbid, library, wishlistOnly)),
     );
     const base = lookup
       ? await this.toArtist(lookup, library)
@@ -265,7 +267,7 @@ export class Discover {
     };
   }
 
-  private async mbAlbum(rg: MbReleaseGroup, artistName: string, artistMbid: string, library: LibraryView): Promise<DiscoverAlbum> {
+  private async mbAlbum(rg: MbReleaseGroup, artistName: string, artistMbid: string, library: LibraryView, wishlistOnly: boolean): Promise<DiscoverAlbum> {
     return {
       mbid: rg.id,
       title: rg.title,
@@ -275,11 +277,11 @@ export class Discover {
       type: rg['primary-type'] ?? 'Album',
       secondaryTypes: rg['secondary-types'] ?? [],
       coverUrl: remoteArtUrl(coverArtArchive(rg.id)),
-      availability: await this.requests.availability(rg.id, library),
+      availability: await this.requests.availability(rg.id, library, wishlistOnly),
     };
   }
 
-  private async deezerTrack(t: DeezerTrack, knownMbids: Map<string, string>, library: LibraryView): Promise<DiscoverTrack> {
+  private async deezerTrack(t: DeezerTrack, knownMbids: Map<string, string>, library: LibraryView, wishlistOnly: boolean): Promise<DiscoverTrack> {
     const artistMbid = knownMbids.get(normalize(t.artist.name));
     const owned = artistMbid ? undefined : await library.artistByName(t.artist.name);
     return {
@@ -290,7 +292,7 @@ export class Discover {
       duration: t.duration,
       coverUrl: remoteArtUrl(t.album.cover_medium),
       album: { artistName: t.artist.name, albumTitle: t.album.title },
-      availability: await this.requests.availabilityByName(t.artist.name, t.album.title, library),
+      availability: await this.requests.availabilityByName(t.artist.name, t.album.title, library, wishlistOnly),
       artistMbid: artistMbid ?? owned?.mbid,
       artistId: owned?.id ?? (artistMbid ? await library.artistIdByMbid(artistMbid) : undefined),
     };

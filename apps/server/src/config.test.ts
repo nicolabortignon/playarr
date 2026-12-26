@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.ts';
 
 describe('config', () => {
+  it('requires explicit, narrow roots only when local folders are the sole music source', () => {
+    expect(loadConfig({})).toMatchObject({ LOCAL_FOLDERS_ONLY: 'off', folderRoots: ['/'] });
+    const mode = { LOCAL_FOLDERS_ONLY: 'on' };
+    expect(() => loadConfig(mode)).toThrow(/FOLDER_ROOTS/);
+    for (const roots of ['', '/', '///', '/music/..', '/music, /', 'relative', '/music,relative', '   ']) {
+      expect(() => loadConfig({ ...mode, FOLDER_ROOTS: roots }), roots).toThrow(/FOLDER_ROOTS/);
+    }
+    expect(loadConfig({ ...mode, FOLDER_ROOTS: ' /host/music/, /host/other ', MEDIA_SOURCE: 'local' }).folderRoots)
+      .toEqual(['/host/music', '/host/other']);
+    expect(() => loadConfig({ LOCAL_FOLDERS_ONLY: 'yes' })).toThrow(/LOCAL_FOLDERS_ONLY/);
+  });
+
+  it('rejects manager settings and remote media before starting in local-folder mode', () => {
+    const mode = { LOCAL_FOLDERS_ONLY: 'on', FOLDER_ROOTS: '/music' };
+    for (const key of ['LIDARR_URL', 'LIDARR_API_KEY', 'LIDARR_ROOT_FOLDER', 'LIDARR_QUALITY_PROFILE_ID', 'LIDARR_METADATA_PROFILE_ID']) {
+      expect(() => loadConfig({ ...mode, [key]: key === 'LIDARR_URL' ? 'https://manager.invalid' : '1' })).toThrow(key);
+    }
+    for (const source of ['ssh', 'sftp']) expect(() => loadConfig({ ...mode, MEDIA_SOURCE: source })).toThrow(/MEDIA_SOURCE/);
+    expect(loadConfig({ ...mode, LIDARR_URL: '', LIDARR_API_KEY: '' }).LOCAL_FOLDERS_ONLY).toBe('on');
+    expect(loadConfig({ LOCAL_FOLDERS_ONLY: 'off', LIDARR_URL: 'https://manager.invalid', MEDIA_SOURCE: 'ssh' }).MEDIA_SOURCE).toBe('ssh');
+  });
+
   it('trusts no proxy unless TRUST_PROXY says which', () => {
     expect(loadConfig({}).trustProxy).toBe(false);
     expect(loadConfig({ TRUST_PROXY: '' }).trustProxy).toBe(false);

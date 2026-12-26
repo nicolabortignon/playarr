@@ -23,7 +23,7 @@ import Testing
     api.on(.get, "/api/auth/me", me)
     api.on(.get, "/api/accounts/\(me.id)/sessions", [Self.phone, Self.ipad])
     api.on(.get, "/api/accounts", [Self.listed(Self.nicola, plays: 1234, playlists: 3), Self.listed(Self.sam, plays: 1)])
-    api.on(.get, "/api/settings/sources", Samples.sources([Samples.lidarr(), Self.creativeCommons]))
+    api.on(.get, "/api/settings/sources", Samples.sources([Samples.manager(), Self.creativeCommons]))
   }
 
   @Test func showsAMemberOnlyTheirOwnNameAndDevices() async {
@@ -120,14 +120,14 @@ import Testing
     sam.canRequest = true
     sam.requestAccess = .on
     let form = AccountFormModel(account: sam, sources: [])
-    #expect(form.requestChoices.map(\.access) == [.on, .ask, .off])
+    #expect(form.requestChoices.map(\.access) == [.on, .ask, .wishlist, .off])
     form.requestAccess = .ask
     // It may still ask, which servers older than requestAccess go by: only how changes.
     #expect(form.patch == AccountPatch(requestAccess: .ask))
     var asking = sam
     asking.requestAccess = .ask
     #expect(AccountFormModel(account: asking, sources: []).requestAccess == .ask)
-    #expect(AccountsModel(api: api).summary(asking) == "sam · member · requests need approval · every source")
+    #expect(AccountsModel(api: api).summary(asking) == "sam · member · searches need approval · every source")
     form.requestAccess = .off
     #expect(form.patch == AccountPatch(canRequest: false, requestAccess: .off))
   }
@@ -138,8 +138,7 @@ import Testing
     form.username = "jo"
     form.requestAccess = .ask
     form.role = .admin
-    // An admin's requests always go straight to Lidarr.
-    #expect(form.requestChoices.map(\.access) == [.on, .off])
+    #expect(form.requestChoices.map(\.access) == [.on, .wishlist, .off])
     #expect(form.chosenAccess == .on)
     let model = AccountsModel(api: api)
     let jo = Account(id: 3, username: "jo", name: "Jo", role: .admin, canRequest: true, requestAccess: .on, sources: nil, hasPassword: false)
@@ -155,11 +154,24 @@ import Testing
     #expect(promoted.patch == AccountPatch(role: .admin, requestAccess: .on))
   }
 
+  @Test func saveOnlyIsIndependentOfApprovalAndRole() {
+    let form = AccountFormModel(account: Self.sam, sources: [])
+    form.requestAccess = .wishlist
+    #expect(form.patch == AccountPatch(canRequest: true, requestAccess: .wishlist))
+    form.role = .admin
+    #expect(form.chosenAccess == .wishlist)
+    var stored = Self.sam
+    stored.canRequest = true
+    stored.requestAccess = .wishlist
+    #expect(AccountFormModel(account: stored, sources: []).patch == nil)
+    #expect(AccountsModel(api: api).summary(stored) == "sam · member · wishlist only · every source")
+  }
+
   @Test func readsAServerThatPredatesAskingFirst() {
     // Only canRequest: on or off.
     #expect(AccountFormModel(account: Self.nicola, sources: []).requestAccess == .on)
     #expect(AccountFormModel(account: Self.sam, sources: []).requestAccess == .off)
-    #expect(AccountsModel(api: api).summary(Self.nicola) == "nicola · admin · can request albums · every source")
+    #expect(AccountsModel(api: api).summary(Self.nicola) == "nicola · admin · automatic searches · every source")
   }
 
   @Test func locksWhatAMemberMayChangeOnTheirDevices() {
@@ -303,16 +315,44 @@ import Testing
           title: "Sign out Playarr on iPad?", message: "It stops listening at once, and needs the password to sign in again.", verb: "Sign out"))
   }
 
-  @Test func signsOutHereAfterRemovingYourself() async {
-    var nicola2 = Self.nicola
-    nicola2.id = 5
-    signedIn(as: nicola2)
-    api.on(.get, "/api/accounts", [Self.listed(Self.nicola), Self.listed(nicola2)])
+  @Test func deletesOnlyTheSignedInAccountWithItsPasswordAndCleansUpAfterSuccess() async {
+    signedIn(as: Self.sam)
+    let path = "/api/accounts/me/delete"
+    var deleted = false
     var signedOut = false
-    let model = AccountsModel(api: api, signOutHere: { signedOut = true })
+    let model = AccountsModel(api: api, signOutHere: { signedOut = true }, accountDeleted: { deleted = true })
     await model.load()
-    api.on(.delete, "/api/accounts/5", [Self.listed(Self.nicola)])
-    await model.remove(nicola2)
-    #expect(signedOut)
+    #expect(model.hasServerAccount && !model.needsAnotherAdmin)
+    #expect(await model.deleteMyAccount(password: "") == false)
+    #expect(api.calls(.post, path).isEmpty)
+    api.fail(.post, path, status: 403, "That password is incorrect")
+    #expect(await model.deleteMyAccount(password: "wrong") == false)
+    #expect(!signedOut && !deleted && model.error == "That password is incorrect")
+    api.on(.post, path, json: "")
+    #expect(await model.deleteMyAccount(password: " test password "))
+    #expect(api.bodies(.post, path).last == #"{"password":" test password "}"#)
+    #expect(deleted && !signedOut)
+  }
+
+  @Test func needsAnotherAdminWithAPasswordAndNeverUsesTheAdminRemoveRouteOnYourself() async {
+    signedIn(as: Self.nicola)
+    var other = Self.sam
+    other.role = .admin
+    other.hasPassword = false
+    api.on(.get, "/api/accounts", [Self.listed(Self.nicola), Self.listed(other)])
+    let model = AccountsModel(api: api, accountDeleted: {})
+    await model.load()
+    #expect(model.needsAnotherAdmin)
+    #expect(await model.deleteMyAccount(password: "password") == false)
+    #expect(api.calls(.post, "/api/accounts/me/delete").isEmpty)
+    other.hasPassword = true
+    api.on(.get, "/api/accounts", [Self.listed(Self.nicola), Self.listed(other)])
+    await model.load()
+    #expect(!model.needsAnotherAdmin && !model.canRemove(Self.nicola))
+    await model.remove(Self.nicola)
+    #expect(api.calls(.delete, "/api/accounts/1").isEmpty)
+    api.fail(.post, "/api/accounts/me/delete", status: 404, "Not found")
+    #expect(await model.deleteMyAccount(password: "password") == false)
+    #expect(model.error?.contains("Settings → Updates") == true)
   }
 }

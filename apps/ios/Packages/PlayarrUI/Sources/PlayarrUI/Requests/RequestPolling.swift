@@ -10,8 +10,8 @@ public enum RequestPolling {
     activeCount(requests) > 0 ? whileActive : otherwise
   }
 
-  /// Requests Lidarr is searching for, downloading or importing ("2 requests in progress").
+  /// Requests Manager is searching for, downloading or importing ("2 requests in progress").
   public static func activeCount(_ requests: [AlbumRequest]?) -> Int {
-    requests?.filter { activeStates.contains($0.availability.state) }.count ?? 0
+    requests?.filter { $0.wishlistOnly != true && activeStates.contains($0.availability.state) }.count ?? 0
   }
 }

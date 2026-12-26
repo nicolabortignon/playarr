@@ -76,11 +76,11 @@ try {
   // The NAS's own lines (PUBLIC_URL, TRUST_PROXY, SERVER_NAME, COMPOSE_PROFILES, PLAYARR_DOMAIN, …) are kept and these four replaced; an
   // unreadable .env stops the deploy rather than losing them (grep answers 1 for "nothing left", 2 for errors).
   const managed = settings.map((line) => line.split('=')[0]).join('|');
-  const env = `${DIR}/.env`;
+  const envFile = `${DIR}/.env`;
   await run(
-    `umask 077 && if [ -e ${env} ]; then grep -vE '^(${managed})=' ${env} > ${env}.new || [ $? -eq 1 ]; else : > ${env}.new; fi` +
+    `umask 077 && if [ -e ${envFile} ]; then grep -vE '^(${managed})=' ${envFile} > ${envFile}.new || [ $? -eq 1 ]; else : > ${envFile}.new; fi` +
       // chmod as well as umask: the NAS's inherited ACLs otherwise leave it readable by everyone.
-      ` && cat >> ${env}.new && chmod 600 ${env}.new && mv ${env}.new ${env}`,
+      ` && cat >> ${envFile}.new && chmod 600 ${envFile}.new && mv ${envFile}.new ${envFile}`,
     { stdin: `${settings.join('\n')}\n` },
   );
 
@@ -96,7 +96,7 @@ try {
 
   step('Checking');
   const health = await waitForHealth();
-  console.log(`  Lidarr ${health.lidarr?.ok ? 'ok' : 'NOT reachable'} · music ${health.media?.ok ? 'ok' : 'NOT readable'} · ${health.library?.tracks ?? 0} tracks`);
+  console.log(`  Library manager ${health.manager?.ok ? 'ok' : 'NOT reachable'} · music ${health.media?.ok ? 'ok' : 'NOT readable'} · ${health.library?.tracks ?? 0} tracks`);
   console.log(`  Playarr ${(await run(`cat ${DIR}/src/REVISION`, { quiet: true })).trim()} is up at http://${env.SSH_HOST}:4000`);
 } finally {
   conn.end();

@@ -36,7 +36,7 @@ class GeneratedModelsTests {
   }
 
   @Test fun readsTheOtherUnion() {
-    assertTrue(decode<RematchResult>("""{"kind":"lidarr","message":"Refreshing"}""") is RematchResult.Lidarr)
+    assertTrue(decode<RematchResult>("""{"kind":"manager","message":"Refreshing"}""") is RematchResult.Manager)
   }
 
   @Test fun sendsARequiredNullAsNullAndLeavesOutWhatIsntSet() {

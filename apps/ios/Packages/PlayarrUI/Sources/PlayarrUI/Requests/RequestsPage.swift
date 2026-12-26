@@ -1,9 +1,9 @@
 import PlayarrAPI
 import SwiftUI
 
-/// Albums asked of Lidarr, with live progress (pages/Requests.tsx): a member's own, an admin's from everyone, those
+/// Albums asked of Manager, with live progress (pages/Requests.tsx): a member's own, an admin's from everyone, those
 /// waiting for their answer first, with Approve and Decline. What arrived or was declined since the last look is marked
-/// as new, and seen once the page shows it. Swipe a row to take it off the list, with Undo (Lidarr keeps the album wanted).
+/// as new, and seen once the page shows it. Swipe a row to take it off the list, with Undo (Manager keeps the album wanted).
 public struct RequestsPage: View {
   @Environment(DiscoverContext.self) private var context: DiscoverContext?
 
@@ -15,15 +15,16 @@ public struct RequestsPage: View {
     }
   }
 
-  /// The line above the list (pages/Requests.tsx's description): whose requests they are, and how they go.
-  static func description(admin: Bool, asksFirst: Bool) -> String {
+  /// Explain what saving an album does for the signed-in account.
+  static func description(admin: Bool, gate: RequestGate) -> String {
+    if gate.wishlistOnly { return "Albums you’ve saved for later. Saving an album won’t start a search." }
     if admin {
-      return "Albums anyone here asked Lidarr to find, those waiting for your approval first. Progress updates live; finished albums land in the library automatically."
+      return "Albums awaiting your approval appear first. Approving an album sends it to the library manager for an automatic search."
     }
-    if asksFirst {
-      return "Albums you asked Lidarr to find. An admin approves each one first; progress updates live, and finished albums land in your library automatically."
+    if gate.asksFirst {
+      return "The library manager searches for each album after an admin approves it. Removing it here won’t cancel a search."
     }
-    return "Albums you asked Lidarr to find. Progress updates live; finished albums land in your library automatically."
+    return "The library manager searches for these albums automatically. Removing an album here won’t cancel a search."
   }
 }
 
@@ -36,10 +37,9 @@ private struct RequestsList: View {
 
   var body: some View {
     List {
-      // Only where there's a Lidarr to ask: without one, the empty page says why there are no requests.
-      if context.gate.hasLidarr {
+      if requests.shown?.isEmpty == false && (context.gate.wishlistOnly || context.gate.hasManager) {
         Section {
-          Text(RequestsPage.description(admin: admin, asksFirst: context.gate.asksFirst))
+          Text(RequestsPage.description(admin: admin, gate: context.gate))
             .font(.sans(.footnote)).foregroundStyle(.secondary)
         }
       }
@@ -65,7 +65,7 @@ private struct RequestsList: View {
             }
             .contextMenu {
               if removable(request) {
-                Button("Remove from this list", systemImage: "xmark") { remove(request) }
+                Button("Remove from wishlist", systemImage: "xmark") { remove(request) }
               }
             }
         }
@@ -73,7 +73,7 @@ private struct RequestsList: View {
         ListRowsSkeleton(count: 3, cover: 64)
       }
     }
-    .pageHeader("Requests", count: requests.shown.map { Format.plural($0.count, "request") })
+    .pageHeader("Wishlist", count: requests.shown.map { Format.plural($0.count, "album") })
     .refreshable { await requests.refresh() }
     // On screen, its news has been seen (and leaves the badge); it stays marked as new until the page goes.
     .task { await requests.opened() }
@@ -87,12 +87,14 @@ private struct RequestsList: View {
   }
 
   /// An admin's to answer.
-  private func answers(_ request: AlbumRequest) -> Bool { admin && request.approval == .waiting }
+  private func answers(_ request: AlbumRequest) -> Bool {
+    admin && !context.gate.wishlistOnly && request.wishlistOnly != true && request.approval == .waiting
+  }
 
   /// Off the list at once, with Undo; the server forgets it once the Undo has gone.
   private func remove(_ request: AlbumRequest) {
     requests.hide(request)
-    session.toasts.removed("Removed “\(request.title)” from Requests") {
+    session.toasts.removed("Removed “\(request.title)” from wishlist") {
       requests.unhide(request)
     } done: {
       Task { await requests.remove(request) }
@@ -135,13 +137,12 @@ private struct RequestsList: View {
         } else {
           summary(request)
         }
-        if request.approval == .declined {
-          // Declined: nothing more will happen to it, so taking it off the list is the thing to do.
+        if request.wishlistOnly == true || request.approval == .declined {
           if context.gate.canRequest {
             Button { remove(request) } label: { Label("Remove", systemImage: "xmark") }
               .buttonStyle(.pill(.secondary, size: .small))
-              .accessibilityLabel("Remove \(request.title) from this list")
-              .accessibilityInputLabels(["Remove", "Remove \(request.title) from this list"])
+              .accessibilityLabel("Remove \(request.title) from wishlist")
+              .accessibilityInputLabels(["Remove", "Remove \(request.title) from wishlist"])
           }
         } else {
           RequestButton(album: AlbumRef(mbid: request.mbid, artistName: request.artistName, albumTitle: request.title), availability: request.availability)
@@ -151,7 +152,7 @@ private struct RequestsList: View {
     }
   }
 
-  /// An admin's answer: Approve sends it to Lidarr, Decline tells whoever asked. Pending, the verb with an ellipsis.
+  /// An admin's answer: Approve sends it to Manager, Decline tells whoever asked. Pending, the verb with an ellipsis.
   private func answerButtons(_ request: AlbumRequest) -> some View {
     let answering = requests.answering[request.mbid]
     return HStack(spacing: 8) {

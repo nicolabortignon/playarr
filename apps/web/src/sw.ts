@@ -3,8 +3,9 @@ import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute, type PrecacheEntry } from 'workbox-precaching';
-import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst } from 'workbox-strategies';
+import { appShellRoute } from './lib/appShellRoute';
 import { API_CACHE, ART_CACHE, AUDIO_CACHE } from './lib/cacheNames';
 import { rangeResponse } from './lib/rangeResponse';
 
@@ -16,7 +17,7 @@ clientsClaim();
 
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/stream\//, /^\/art\//, /^\/transitions\//] }));
+registerRoute(appShellRoute(createHandlerBoundToURL('/index.html')));
 
 registerRoute(
   ({ url }) => url.pathname.startsWith('/art/'),

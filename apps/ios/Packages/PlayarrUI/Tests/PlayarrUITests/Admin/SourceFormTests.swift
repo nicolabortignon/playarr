@@ -6,46 +6,46 @@ import Testing
 @MainActor @Suite struct SourceFormTests {
   let api = FakeAPI()
 
-  @Test func asksForAURLAndAKeyBeforeSavingANewLidarr() async {
-    let form = LidarrFormModel(source: nil, api: api)
-    #expect(form.name == "Lidarr")
+  @Test func asksForAURLAndAKeyBeforeSavingANewManager() async {
+    let form = ManagerFormModel(source: nil, api: api)
+    #expect(form.name == "Library manager")
     #expect(!form.canSave)
     form.url = "192.168.1.10:8686x"
     form.apiKey = "abc"
     #expect(!form.canSave)
     form.url = "http://192.168.1.10:8686"
     #expect(form.canSave)
-    api.on(.post, "/api/settings/sources", Samples.lidarr())
+    api.on(.post, "/api/settings/sources", Samples.manager())
     #expect(await form.save())
     #expect(api.bodies(.post, "/api/settings/sources") == [
-      #"{"enabled":true,"kind":"lidarr","name":"Lidarr","settings":{"apiKey":"abc","url":"http://192.168.1.10:8686"}}"#,
+      #"{"enabled":true,"kind":"manager","name":"Library manager","settings":{"apiKey":"abc","url":"http://192.168.1.10:8686"}}"#,
     ])
   }
 
   @Test func keepsASavedKeyUnlessReplaced() async {
-    let form = LidarrFormModel(source: Samples.lidarr(), api: api)
+    let form = ManagerFormModel(source: Samples.manager(), api: api)
     #expect(form.keySaved && !form.replacingKey && form.canSave)
-    api.on(.patch, "/api/settings/sources/1", Samples.lidarr())
+    api.on(.patch, "/api/settings/sources/1", Samples.manager())
     #expect(await form.save())
-    #expect(api.bodies(.patch, "/api/settings/sources/1") == [#"{"enabled":true,"name":"Lidarr","settings":{"url":"http://192.168.1.10:8686"}}"#])
+    #expect(api.bodies(.patch, "/api/settings/sources/1") == [#"{"enabled":true,"name":"Library manager","settings":{"url":"http://192.168.1.10:8686"}}"#])
   }
 
   @Test func testsTheConnectionAndSaysWhatHappened() async {
-    let form = LidarrFormModel(source: Samples.lidarr(), api: api)
+    let form = ManagerFormModel(source: Samples.manager(), api: api)
     api.on(.post, "/api/settings/sources/test", SourceTestResult(ok: true, version: "2.9.6"))
     await form.runTest()
-    #expect(form.testText == "Connected to Lidarr 2.9.6")
+    #expect(form.testText == "Connected to the library manager 2.9.6")
     #expect(api.bodies(.post, "/api/settings/sources/test") == [#"{"id":1,"url":"http://192.168.1.10:8686"}"#])
-    api.fail(.post, "/api/settings/sources/test", status: 502, "Lidarr didn’t answer")
+    api.fail(.post, "/api/settings/sources/test", status: 502, "Manager didn’t answer")
     await form.runTest()
-    #expect(form.testText == "Lidarr didn’t answer")
+    #expect(form.testText == "Manager didn’t answer")
   }
 
   @Test func showsTheServersMessageWhenSavingFails() async {
-    let form = LidarrFormModel(source: Samples.lidarr(), api: api)
-    api.fail(.patch, "/api/settings/sources/1", "Lidarr refused the API key")
+    let form = ManagerFormModel(source: Samples.manager(), api: api)
+    api.fail(.patch, "/api/settings/sources/1", "Manager refused the API key")
     #expect(await form.save() == false)
-    #expect(form.error == "Lidarr refused the API key")
+    #expect(form.error == "Manager refused the API key")
   }
 
   @Test func savesAFolderOnThisServer() async {

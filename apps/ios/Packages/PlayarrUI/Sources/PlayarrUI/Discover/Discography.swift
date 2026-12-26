@@ -31,7 +31,7 @@ public struct Discography: Equatable, Sendable {
     highlighted = match?.mbid
     notice = album.flatMap { wanted in
       match == nil && !artist.albums.isEmpty
-        ? "“\(wanted)” isn’t among these albums and EPs; it’s probably a single or a compilation. You can still request it from the song."
+        ? "“\(wanted)” isn’t among these albums and EPs. It may be a single or a compilation."
         : nil
     }
     summary = "\(Format.plural(artist.albums.count, "release")) · \(owned) in your library"

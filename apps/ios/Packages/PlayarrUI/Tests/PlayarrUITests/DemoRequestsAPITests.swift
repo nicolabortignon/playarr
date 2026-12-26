@@ -22,7 +22,7 @@ import Testing
     #expect(context.requests.buttonState(for: ref, availability: album.availability, allowed: true) == .request)
     context.requests.request(ref)
     await eventually { log.toasts.count == 1 }
-    #expect(log.toasts == ["Requested “Heligoland”. Lidarr is searching for it"])
+    #expect(log.toasts == ["Added to wishlist · “Heligoland”. The library manager is searching for it"])
     #expect(try await context.discover("Heligoland").albums.first?.availability.state == .searching)
     await context.requests.refresh()
     #expect(log.toasts.last == "“Heligoland” is ready to play")
@@ -46,7 +46,7 @@ import Testing
     context.requests.request(heligoland)
     // Done once the requests have been asked for again.
     await eventually { context.requests.pendingState(for: heligoland) == nil }
-    #expect(log.toasts == ["Requested “Heligoland”. It goes to Lidarr once an admin approves it"])
+    #expect(log.toasts == ["Added to wishlist · “Heligoland”. The library manager will search after admin approval"])
     let found = try #require(try await context.discover("Heligoland").albums.first)
     #expect(found.availability.state == .noneValue)
     #expect(context.requests.buttonState(for: heligoland, availability: found.availability, allowed: true) == .awaitingApproval)
@@ -70,7 +70,7 @@ import Testing
     #expect(sams.approval == .waiting && sams.mine == false && sams.askedBy == ["Sam"])
     #expect(context.requests.newsCount == 1)
     await context.requests.approve(sams)
-    #expect(log.toasts == ["Approved “Heligoland”. Lidarr is searching for it"])
+    #expect(log.toasts == ["Approved “Heligoland”. The library manager is searching for it"])
     #expect(context.requests.newsCount == 0)
     await context.requests.refresh()
     #expect(context.requests.requests?.first?.availability.state == .available)

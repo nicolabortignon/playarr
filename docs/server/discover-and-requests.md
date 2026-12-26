@@ -1,4 +1,12 @@
-# Discover, requests and recommendations
+# Discover, Wishlist and recommendations
+
+## Save only
+
+The account’s `requestAccess` determines how additions work. For `wishlist`, the server saves a personal list in `album_wishlist`. This works with or without a library manager. Discovery uses public metadata and the caller’s library view, bypassing the manager and shared queue. External metadata can describe albums under any license. Limit playable music separately by assigning only the curated folder.
+
+Private entries never become automated requests. Selecting Save only moves that account’s pending asks into its private list and withdraws them from approval. Another account’s asks remain independent and acquisitions already sent to an external service are unaffected. Changing modes does not send saved wishes to a manager. For writes use the [private wishlist endpoints](api.md) and never retry a failed private save through a managed endpoint.
+
+## Managed lists
 
 This is how Playarr looks beyond the library: searching for music you don't have, asking Lidarr to fetch it, listing an artist's missing albums, and suggesting songs for a playlist or Favorites. The code lives in `apps/server/src/discover` (search, MusicBrainz, ListenBrainz, requests, recommendations), `apps/server/src/lidarr/client.ts`, and the routes in `apps/server/src/routes/discover.ts`, `apps/server/src/routes/playlists.ts` and `apps/server/src/routes/favorites.ts`.
 
@@ -113,3 +121,20 @@ Artwork for music outside the library goes through `/art/remote?url=` (`routes/a
 ---
 
 See also: [../architecture.md](../architecture.md), [playlist-covers.md](playlist-covers.md), [../mixes.md](../mixes.md) (radio and mixes), and [../decisions.md](../decisions.md) for why Deezer, ListenBrainz and Lidarr were chosen.
+
+## Library manager integration
+
+
+All through `LidarrClient` (`apps/server/src/lidarr/client.ts`), with the `X-Api-Key` header, server-side only.
+
+| purpose | endpoint |
+|---|---|
+| health, version | `GET /api/v1/system/status` |
+| root folders, profiles (Settings → Requests) | `GET /api/v1/rootfolder`, `/qualityprofile`, `/metadataprofile` |
+| the library | `GET /api/v1/artist`, `/album`, `/album?albumIds=…`, `/track?artistId=`, `/trackfile?artistId=` |
+| one file with its tags (Show metadata, rematch) | `GET /api/v1/trackfile/{id}` |
+| artwork | `GET /api/v1/mediacover/{artist\|album}/{id}/{file}` |
+| Discover and requests | `GET /api/v1/search?term=`, `/album/lookup?term=lidarr:{mbid}`, `/artist/lookup?term=lidarr:{mbid}`; `POST /api/v1/album`; `PUT /api/v1/album/monitor`; `GET /api/v1/queue` |
+| commands | `POST /api/v1/command` (`AlbumSearch` after a request, `RefreshArtist` on rematch); `GET /api/v1/command/{id}` |
+
+Lidarr serves no audio: Playarr reads the files itself ([sources-and-catalog.md](sources-and-catalog.md)).

@@ -27,7 +27,7 @@ const meta = (over: Partial<TrackMetadata> = {}): TrackMetadata => ({
     {
       fileId: 1,
       playing: true,
-      source: { id: 1, name: 'Lidarr', kind: 'lidarr', location: 'Lidarr' },
+      source: { id: 1, name: 'Manager', kind: 'manager', location: 'Manager' },
       path: '/data/media/music/Massive Attack/Mezzanine/01 Angel.flac',
       size: 40_000_000,
       format: FLAC,
@@ -84,23 +84,23 @@ describe('TrackMetadataDialog', () => {
     expect(await screen.findByText(/shown to admins only/)).toBeTruthy();
     expect(screen.queryByText(/\/host\/volume2/)).toBeNull();
     // Matching again changes the catalog: offered to admins only, and the dialog says so.
-    expect(screen.queryByRole('button', { name: /match again|refresh in lidarr/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /match again|refresh in library manager/i })).toBeNull();
     expect(screen.getByText(/Matching a song again on MusicBrainz is for admins/)).toBeTruthy();
   });
 
   it('puts the main Match again button at the top, once per song', async () => {
-    const lidarrOnly = meta();
-    lidarrOnly.copies = [lidarrOnly.copies[0]!];
-    open(lidarrOnly);
-    expect(await screen.findAllByRole('button', { name: /refresh in lidarr/i })).toHaveLength(1);
+    const managerOnly = meta();
+    managerOnly.copies = [managerOnly.copies[0]!];
+    open(managerOnly);
+    expect(await screen.findAllByRole('button', { name: /refresh in library manager/i })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /match again on musicbrainz/i })).toBeNull();
   });
 
   it('picks a folder file Playarr can match for the main button, preferring the one that plays', () => {
-    const [lidarr, folder] = meta().copies as [TrackMetadata['copies'][number], TrackMetadata['copies'][number]];
-    expect(primaryCopy([lidarr, folder])!.fileId).toBe(folder.fileId);
-    expect(primaryCopy([lidarr, { ...folder, fileId: 3 }, { ...folder, fileId: 4, playing: true }])!.fileId).toBe(4);
-    expect(primaryCopy([lidarr])!.fileId).toBe(lidarr.fileId);
+    const [manager, folder] = meta().copies as [TrackMetadata['copies'][number], TrackMetadata['copies'][number]];
+    expect(primaryCopy([manager, folder])!.fileId).toBe(folder.fileId);
+    expect(primaryCopy([manager, { ...folder, fileId: 3 }, { ...folder, fileId: 4, playing: true }])!.fileId).toBe(4);
+    expect(primaryCopy([manager])!.fileId).toBe(manager.fileId);
     expect(primaryCopy([])).toBeUndefined();
   });
 
@@ -112,13 +112,13 @@ describe('TrackMetadataDialog', () => {
     expect(rematch).toHaveBeenCalledWith(2);
   });
 
-  it('follows the song when a match moves it, and asks Lidarr to refresh its own files', async () => {
+  it('follows the song when a match moves it, and asks Manager to refresh its own files', async () => {
     vi.spyOn(api, 'rematchFile').mockImplementation(async (fileId) =>
-      fileId === 2 ? { kind: 'folder', state: 'auto', trackId: 701 } : { kind: 'lidarr', message: 'Lidarr is refreshing this artist.' },
+      fileId === 2 ? { kind: 'folder', state: 'auto', trackId: 701 } : { kind: 'manager', message: 'Manager is refreshing this artist.' },
     );
     open(meta());
-    fireEvent.click(await screen.findByRole('button', { name: /refresh in lidarr/i }));
-    expect(await screen.findByText('Lidarr is refreshing this artist.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /refresh in library manager/i }));
+    expect(await screen.findByText('Manager is refreshing this artist.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /match again on musicbrainz/i }));
     await waitFor(() => expect(useUI.getState().metadataTrackId).toBe(701));
   });

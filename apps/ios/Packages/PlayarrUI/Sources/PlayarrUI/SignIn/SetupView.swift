@@ -29,6 +29,7 @@ struct SetupView: View {
             }
             Button(model.busy ? "Claiming…" : "Claim this server") { Task { if await model.claim(username: username, name: name, password: password) { onDone() } } }
                 .disabled(model.busy || username.isEmpty || name.isEmpty || password.isEmpty || password != confirm)
+            HelpAndPrivacySection()
         }
         .navigationTitle("Set up \(model.connected?.info.name ?? "Playarr")")
     }

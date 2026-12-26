@@ -14,7 +14,7 @@ import { SourceError, type SourceManager } from '../catalog/sources.ts';
 import type { CatalogStore } from '../catalog/store.ts';
 import type { LidarrClient } from '../lidarr/client.ts';
 import type { Library } from '../library/library.ts';
-import { isAdmin, requireAdmin } from '../accounts/rights.ts';
+import { isAdmin, requireAdmin, sourcesOf } from '../accounts/rights.ts';
 import type { Reachability } from '../reachability/reachability.ts';
 import { UpdateError, type UpdateBridge } from '../update/bridge.ts';
 
@@ -29,7 +29,7 @@ const connectionFields = {
 };
 const folderAccess = z.enum(['local', 'ssh', 'sftp', 'smb']);
 const sourceInput = z.object({
-  kind: z.enum(['lidarr', 'folder']).optional(),
+  kind: z.preprocess((kind) => kind === 'lidarr' ? 'manager' : kind, z.enum(['manager', 'folder']).optional()),
   name: z.string().trim().max(80).optional(),
   enabled: z.boolean().optional(),
   settings: z
@@ -161,7 +161,9 @@ export function settingsRoutes(
 
   app.get('/api/settings/sources', (req): SourcesResponse => {
     const canEdit = isAdmin(req);
-    return { sources: sources.list({ includeSettings: canEdit, syncing: library.refreshing }), canEdit };
+    const listed = sources.list({ includeSettings: canEdit, syncing: library.refreshing });
+    const ids = canEdit ? null : sourcesOf(req);
+    return { sources: ids === null ? listed : listed.filter((s) => ids.includes(s.id)), canEdit };
   });
 
   app.post('/api/settings/sources', editable, (req, reply) =>
@@ -311,7 +313,7 @@ export function settingsRoutes(
   const requestSettingsInfo = async (): Promise<RequestSettingsInfo> => {
     const settings = readRequestSettings(deps.store);
     const { lidarr } = deps;
-    if (!lidarr.configured) return { ...settings, lidarr: false };
+    if (!lidarr.configured) return { ...settings, manager: false };
     try {
       const [roots, quality, metadata] = await Promise.all([
         lidarr.rootFolders(OPTIONS_TIMEOUT_MS),
@@ -321,7 +323,7 @@ export function settingsRoutes(
       const profiles = (list: { id: number; name: string }[]) => list.map(({ id, name }) => ({ id, name }));
       return {
         ...settings,
-        lidarr: true,
+        manager: true,
         options: {
           rootFolders: roots.map(({ path, freeSpace }) => ({ path, freeSpace })),
           qualityProfiles: profiles(quality),
@@ -329,7 +331,7 @@ export function settingsRoutes(
         },
       };
     } catch (err) {
-      return { ...settings, lidarr: true, error: (err as Error).message };
+      return { ...settings, manager: true, error: (err as Error).message };
     }
   };
 

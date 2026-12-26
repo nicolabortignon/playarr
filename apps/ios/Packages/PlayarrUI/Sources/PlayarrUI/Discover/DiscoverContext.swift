@@ -1,7 +1,7 @@
 import Observation
 import PlayarrAPI
 
-/// Phase 8's state for the signed-in account (`AccountSession.discover`): the server's health (does it have Lidarr,
+/// Phase 8's state for the signed-in account (`AccountSession.discover`): the server's health (does it have Manager,
 /// may this account request), the requests and the MusicBrainz queue, Discover's short-lived answers, and which of
 /// them a change made stale. In the environment of the signed-in app as `DiscoverContext?`.
 @MainActor @Observable
@@ -9,7 +9,7 @@ public final class DiscoverContext {
   public let api: any APISending
   public private(set) var account: Account
   public private(set) var health: HealthStatus?
-  /// Health couldn't be asked and was never known: what depends on it goes ahead assuming Lidarr, as `RequestGate`
+  /// Health couldn't be asked and was never known: what depends on it goes ahead assuming Manager, as `RequestGate`
   /// does meanwhile (the web's `noHealth`).
   public private(set) var healthFailed = false
   public let requests: RequestsModel
@@ -43,6 +43,9 @@ public final class DiscoverContext {
   }
 
   public var gate: RequestGate { RequestGate(health: health, account: account) }
+
+  /// A personal wishlist stays reachable even before the first save and after the last removal.
+  public var showsWishlist: Bool { (gate.wishlistOnly && gate.canRequest) || requests.requests?.isEmpty == false }
 
   /// Whether an album's missing songs show (grayed in the list, "3 of 11" on its card): to an admin, who can fill them
   /// in. A member sees what's here, and that there's more on request when they can ask for it (plan 4 §6).

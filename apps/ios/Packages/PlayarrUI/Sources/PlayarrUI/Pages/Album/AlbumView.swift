@@ -89,7 +89,7 @@ struct AlbumView: View {
     .padding(.horizontal, 20)
   }
 
-  /// Play, Shuffle, Request the rest when only some of it is here, Download and ⋯.
+  /// Play, Shuffle, Add to wishlist when only some of it is here, Download and ⋯.
   private func buttons(_ album: AlbumDetail) -> some View {
     ActionRow(
       title: album.title, playState: model.playState, play: model.playOrPause, shuffle: model.shuffle,

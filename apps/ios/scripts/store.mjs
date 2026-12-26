@@ -25,9 +25,9 @@ export const FIELDS = [
 ];
 
 /** The only placeholders review-notes.txt may use; release.mjs fills them from the environment. */
-export const NOTE_PLACEHOLDERS = ['REVIEW_SERVER_URL', 'REVIEW_USERNAME'];
+export const NOTE_PLACEHOLDERS = ['REVIEW_SERVER_URL', 'REVIEW_USERNAME', 'REVIEW_ADMIN_USERNAME', 'REVIEW_ADMIN_PASSWORD', 'REVIEW_TEST_DETAILS'];
 
-/** The age rating questionnaire as the API has it (ageRatingDeclarations, API 4.5.1): every one is answered. */
+/** The age rating questionnaire as the API has it (ageRatingDeclarations, API 4.6.1): every one is answered. */
 export const AGE_RATING = {
   levels: [
     'alcoholTobaccoOrDrugUseOrReferences', 'contests', 'gamblingSimulated', 'gunsOrOtherWeapons', 'horrorOrFearThemes',
@@ -35,8 +35,8 @@ export const AGE_RATING = {
     'sexualContentOrNudity', 'violenceCartoonOrFantasy', 'violenceRealistic', 'violenceRealisticProlongedGraphicOrSadistic',
   ],
   booleans: [
-    'advertising', 'ageAssurance', 'gambling', 'healthOrWellnessTopics', 'lootBox', 'messagingAndChat', 'parentalControls',
-    'socialMedia', 'unrestrictedWebAccess', 'userGeneratedContent',
+    'advertising', 'ageAssurance', 'datingAndRelationships', 'gambling', 'healthOrWellnessTopics', 'lootBox', 'messagingAndChat', 'parentalControls',
+    'sharedLocation', 'socialMedia', 'unrestrictedWebAccess', 'userGeneratedContent',
   ],
   values: ['NONE', 'INFREQUENT_OR_MILD', 'FREQUENT_OR_INTENSE'],
 };
@@ -101,11 +101,16 @@ export function validateStore({ text, app }) {
   return problems;
 }
 
-/** review-notes.txt with {{REVIEW_SERVER_URL}} and {{REVIEW_USERNAME}} filled in; throws naming what's unset. */
+/** Only private review notes accept the second demo login. Never log the filled notes. */
 export function fillNotes(template, env) {
   const missing = NOTE_PLACEHOLDERS.filter((name) => template.includes(`{{${name}}}`) && !env[name]);
   if (missing.length) throw new Error(`Set ${missing.join(', ')} (in .env, or the GitHub secrets in CI)`);
-  return template.replace(/\{\{(\w+)\}\}/g, (_, name) => env[name]);
+  const notes = template.replace(/\{\{(\w+)\}\}/g, (_, name) => {
+    if (!NOTE_PLACEHOLDERS.includes(name)) throw new Error('Unsupported review note placeholder');
+    return env[name];
+  });
+  if (Buffer.byteLength(notes, 'utf8') > 4000) throw new Error('Review notes exceed 4000 bytes after filling the private fields');
+  return notes;
 }
 
 /**

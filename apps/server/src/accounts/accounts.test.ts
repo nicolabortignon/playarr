@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CatalogStore } from '../catalog/store.ts';
 import { freshDb } from '../catalog/testFixtures.ts';
+import { LastFm, lastFmKey } from '../lastfm/scrobbler.ts';
+import { listenBrainzKey, Scrobbler } from '../listenbrainz/scrobbler.ts';
 import { Accounts, type AccountInput } from './accounts.ts';
 
 function setup() {
@@ -34,6 +36,17 @@ describe('Accounts', () => {
     // A source removed in Settings leaves the accounts that had it.
     store.removeSource(cc);
     expect(accounts.get(sam.id)!.sources).toEqual([]);
+  });
+
+  it('keeps private wishlists separate from library access and older canRequest updates', () => {
+    const { accounts, db, store } = setup();
+    const cc = store.addSource('folder', 'Creative Commons');
+    const sam = accounts.create({ ...member, requestAccess: 'wishlist', sources: [cc] });
+    expect(sam).toMatchObject({ canRequest: true, requestAccess: 'wishlist', sources: [cc] });
+    expect(accounts.update(sam.id, { canRequest: true, role: 'admin' }).requestAccess).toBe('wishlist');
+    expect(new Accounts(db).get(sam.id)).toMatchObject({ requestAccess: 'wishlist', sources: [cc] });
+    expect(accounts.update(sam.id, { role: 'member', requestAccess: 'off' }).canRequest).toBe(false);
+    expect(accounts.update(sam.id, { requestAccess: 'ask' }).requestAccess).toBe('ask');
   });
 
   it('always keeps an admin', () => {
@@ -97,7 +110,7 @@ describe('Accounts', () => {
     expect(() => accounts.remove(sam.id)).toThrow('only account with a password');
   });
 
-  it('removes an account with its history, mixes, favorites, playlists, ListenBrainz link and sessions', () => {
+  it('removes only that account’s history, mixes, favorites, playlists, wishlist, scrobbling credentials and sessions', () => {
     const { db, accounts } = setup();
     const sam = accounts.create(member);
     const now = new Date().toISOString();
@@ -105,13 +118,32 @@ describe('Accounts', () => {
     db.prepare(`INSERT INTO mixes (account_id, key, period, data, generated_at) VALUES (?, 'vibes', 'p', '{}', ?)`).run(sam.id, now);
     db.prepare(`INSERT INTO favorites (account_id, recording_id, title, artist_name, album_title, created_at) VALUES (?, 'rec', 'A', 'B', 'C', ?)`).run(sam.id, now);
     db.prepare(`INSERT INTO playlists (name, created_at, updated_at, account_id) VALUES ('Mine', ?, ?, ?)`).run(now, now, sam.id);
-    db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, '{}')`).run(`listenbrainz:${sam.id}`);
+    db.prepare(`INSERT INTO album_wishlist (account_id, id, title, artist_name, requested_at) VALUES (?, 'wish', 'Title', 'Artist', ?)`).run(sam.id, now);
+    const theirs = [`listenbrainz:${sam.id}`, `lastfm:${sam.id}`];
+    const kept = ['listenbrainz', 'lastfm:1', 'lastfm-app'];
+    for (const key of [...theirs, ...kept]) db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, '{}')`).run(key);
     db.prepare(`INSERT INTO sessions (account_id, token_hash, device, platform, created_at, last_seen_at) VALUES (?, 'h', 'Mac', 'web', ?, ?)`).run(sam.id, now, now);
     accounts.remove(sam.id);
-    for (const table of ['plays', 'mixes', 'favorites', 'playlists', 'sessions']) {
+    for (const table of ['plays', 'mixes', 'favorites', 'playlists', 'sessions', 'album_wishlist']) {
       expect((db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE account_id = ?`).get(sam.id) as { n: number }).n).toBe(0);
     }
-    expect(db.prepare(`SELECT 1 FROM app_settings WHERE key = ?`).get(`listenbrainz:${sam.id}`)).toBeUndefined();
+    for (const key of theirs) expect(db.prepare('SELECT 1 FROM app_settings WHERE key = ?').get(key)).toBeUndefined();
+    for (const key of kept) expect(db.prepare('SELECT 1 FROM app_settings WHERE key = ?').get(key)).toBeDefined();
     expect(() => accounts.remove(sam.id)).toThrow('No such account');
+  });
+
+  it('does not restore either listening service’s credentials when its answer arrives after deletion', async () => {
+    const { accounts, db, store } = setup();
+    const sam = accounts.create(member);
+    store.setAppSetting('lastfm-app', JSON.stringify({ apiKey: 'key', secret: 'secret' }));
+    const library = { tracksByRecordings: async () => [] };
+    const log = { warn: () => {} };
+    const lastfm = new LastFm(db, store, library, { log, fetch: async () => Response.json({ session: { key: 'session', name: 'Sam' } }) });
+    const listens = new Scrobbler(db, store, library, { log, fetch: async () => Response.json({ valid: true, user_name: 'sam' }) });
+    const pending = [lastfm.finish('ticket', sam.id), listens.connect('token', sam.id)];
+    accounts.remove(sam.id);
+    await Promise.all(pending);
+    expect(store.appSetting(lastFmKey(sam.id))).toBeUndefined();
+    expect(store.appSetting(listenBrainzKey(sam.id))).toBeUndefined();
   });
 });

@@ -11,7 +11,7 @@ public struct RequestsPill: View {
       NavigationLink(value: Route.requests) {
         // On their way: the system's spinner, as the web's turning LoaderCircle (two arrows round mean "do it again").
         Label {
-          Text(Format.plural(count, "request") + " in progress")
+          Text("Wishlist · " + Format.plural(count, "album") + " in progress")
         } icon: {
           ProgressView().controlSize(.mini)
         }

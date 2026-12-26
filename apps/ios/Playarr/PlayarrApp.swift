@@ -85,7 +85,7 @@ struct PlayarrApp: App {
   #if DEBUG
     /// UI tests launch with `-UITests` (no servers, nothing kept between runs; a dev server's session when the test
     /// hands one over in PLAYARR_UITEST_SERVER and PLAYARR_UITEST_TOKEN), plus `-UITestsDemo` to start signed in
-    /// to the demo library, playing silence, or `-UITestsRequests` for the demo with Lidarr and an album to request
+    /// to the demo library, playing silence, or `-UITestsRequests` for the demo with Manager and an album to request
     /// (`-UITestsRequests asks-first` as a member whose requests wait for approval, `-UITestsRequests admin` as an admin
     /// with one to answer).
     /// With the demo, `-UITestsOffline` makes the server unreachable, `-UITestsLongQueue` queues 5,000 songs,

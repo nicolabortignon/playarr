@@ -7,6 +7,7 @@ import type { Library, LibraryView, LidarrAlbumRef } from '../library/library.ts
 import { albumKey, baseTitle, normalize } from '../library/search.ts';
 import { coverArtArchive, remoteArtUrl } from './art.ts';
 import { creditName, releaseGroupRank, type MusicBrainz } from './musicbrainz.ts';
+import { removeWish, saveWish, wishlist } from './wishlist.ts';
 
 /**
  * Where a request stands: waiting for an admin's answer (its account asks an admin first), gone to Lidarr (asked for by
@@ -81,6 +82,8 @@ export interface RequestViewer {
   /** The account asking: without accounts, the owner's. */
   accountId: number;
   everyone: boolean;
+  /** Only this account's private wishlist, regardless of role. */
+  wishlistOnly?: boolean;
   /** The library as the account may see it, when it hears only some sources: no link to an album outside them. */
   library?: LibraryView;
 }
@@ -252,7 +255,7 @@ export class Requests {
       roots.find((r) => r.path === settings.rootFolderPath) ??
       roots.find((r) => r.path === this.env.rootFolderPath) ??
       roots[0];
-    if (!root) throw new RequestError('Lidarr has no root folder configured', 500);
+    if (!root) throw new RequestError('The library manager has no root folder configured', 500);
     return {
       rootFolderPath: root.path,
       qualityProfileId: settings.qualityProfileId ?? this.env.qualityProfileId ?? root.defaultQualityProfileId ?? 1,
@@ -263,11 +266,28 @@ export class Requests {
   /** Settings → Requests, once it's known requests can go anywhere: a Lidarr source, and requests on. */
   private settingsForRequests(): RequestSettings {
     if (!this.lidarr.configured) {
-      throw new RequestError('Requests need a Lidarr source. Add one in Settings → Sources.', 409);
+      throw new RequestError('Automatic searches need a library manager. Add one in Settings → Sources.', 409);
     }
     const settings = this.settings();
-    if (!settings.enabled) throw new RequestError('Requests are turned off in Settings', 403);
+    if (!settings.enabled) throw new RequestError('Wishlist searches are turned off in Settings', 403);
     return settings;
+  }
+
+  /** The account may have changed while a request was in progress. */
+  private wishlistOnly(accountId: number | undefined): boolean {
+    return accountId !== undefined && !!this.storage.db.prepare('SELECT 1 FROM accounts WHERE id = ? AND wishlist_only = 1').get(accountId);
+  }
+
+  /**
+   * Switching to a wishlist withdraws that account's pending requests in the account transaction. Check the askers
+   * in SQLite before acting on a cached decision, including after looking up an album to approve.
+   */
+  private currentRequest(mbid: string): StoredRequest | undefined {
+    const request = this.requests.get(mbid);
+    if (!request || request.status === 'approved') return request;
+    if (this.storage.db.prepare('SELECT 1 FROM album_request_askers WHERE mbid = ?').get(mbid)) return request;
+    this.forget(mbid);
+    return undefined;
   }
 
   /**
@@ -275,17 +295,30 @@ export class Requests {
    * admin's answer instead, unless it has gone to Lidarr and Lidarr still wants it (asking again then only searches
    * again, as anyone may). Asking for an album someone already asked for joins their request.
    */
-  async request(ref: AlbumRef, requestedBy?: number, options: { askFirst?: boolean; library?: LibraryView } = {}): Promise<AlbumRequest> {
+  async request(
+    ref: AlbumRef,
+    requestedBy?: number,
+    options: { askFirst?: boolean; library?: LibraryView; wishlistOnly?: boolean } = {},
+  ): Promise<AlbumRequest> {
     await this.loaded;
+    const stillAllowed = () => !this.wishlistOnly(requestedBy);
+    if (options.wishlistOnly || !stillAllowed()) {
+      if (requestedBy === undefined) throw new RequestError('Sign in to save an album', 403);
+      if (typeof ref.artistName !== 'string' || !ref.artistName.trim() || typeof ref.albumTitle !== 'string' || !ref.albumTitle.trim()) {
+        throw new RequestError('Provide an artist and album title to save to your wishlist');
+      }
+      return saveWish(this.storage.db, requestedBy, ref);
+    }
     const settings = this.settingsForRequests();
     const lookup = await this.find(ref);
     const mbid = lookup.foreignAlbumId;
     const known = await this.library.albumByMbid(mbid);
+    if (!stillAllowed()) throw new RequestError('Request permissions changed', 409);
     // Only some of its songs in the library (a loose song filed under it, say): the rest can be asked for.
     if (known?.albumId !== undefined && known.have === undefined) {
       throw new RequestError('This album is already in your library', 409);
     }
-    const existing = this.requests.get(mbid);
+    const existing = this.currentRequest(mbid);
     const keys = [albumKey(lookup.artist.artistName, lookup.title)];
     if (!ref.mbid) keys.push(albumKey(ref.artistName, ref.albumTitle));
     const now = new Date().toISOString();
@@ -310,11 +343,18 @@ export class Requests {
       return { ...this.publicFields(stored), availability, mine: true, approval: 'waiting' };
     }
 
-    const sent = await this.send(lookup, known, settings, existing, {
-      ...fields,
-      // Waiting for an answer until now: the account whose request sent it on decided.
-      ...(existing && existing.status !== 'approved' ? { decidedBy: requestedBy, decidedAt: now } : {}),
-    });
+    const sent = await this.send(
+      lookup,
+      known,
+      settings,
+      existing,
+      {
+        ...fields,
+        // Waiting for an answer until now: the account whose request sent it on decided.
+        ...(existing && existing.status !== 'approved' ? { decidedBy: requestedBy, decidedAt: now } : {}),
+      },
+      stillAllowed,
+    );
     if (requestedBy !== undefined) this.addAsker(mbid, requestedBy, now);
     return { ...this.publicFields(sent.stored), availability: await seenBy(sent.availability, options.library), mine: requestedBy !== undefined };
   }
@@ -333,7 +373,7 @@ export class Requests {
     settings: RequestSettings,
     existing: StoredRequest | undefined,
     fields: Omit<StoredRequest, 'status' | 'lidarrAlbumId' | 'commandId' | 'arrivedAt'>,
-    stillAsked: () => boolean = () => true,
+    stillAsked: () => boolean,
   ): Promise<{ stored: StoredRequest; availability: Availability }> {
     const resent = existing?.status === 'approved';
     let albumId = known?.lidarrId ?? lookup.id;
@@ -341,8 +381,9 @@ export class Requests {
       // Lidarr already tracks it (e.g. part of a monitored artist's discography): just want it.
       await this.lidarr.monitorAlbums([albumId], true);
     } else {
-      albumId = (await this.addToLidarr(lookup, settings)).id;
+      albumId = (await this.addToLidarr(lookup, settings, stillAsked)).id;
     }
+    if (!stillAsked()) throw new RequestError('This request was taken back meanwhile', 409);
     const command = settings.searchOnAdd || resent ? await this.lidarr.command('AlbumSearch', { albumIds: [albumId] }) : undefined;
     if (!stillAsked()) throw new RequestError('This request was taken back meanwhile', 409);
     const stored: StoredRequest = {
@@ -359,7 +400,7 @@ export class Requests {
     this.library.refreshSoon();
     const availability: Availability = command
       ? { state: 'searching', message: 'Searching indexers…' }
-      : { state: 'waiting', message: 'Added to Lidarr; it will search on its schedule' };
+      : { state: 'waiting', message: 'The library manager will search on its schedule' };
     return { stored, availability: withSongs(availability, songsOf(known)) };
   }
 
@@ -369,7 +410,8 @@ export class Requests {
    */
   async approve(mbid: string, admin: RequestViewer = OWNER): Promise<AlbumRequest> {
     await this.loaded;
-    const asked = this.requests.get(mbid);
+    if (admin.wishlistOnly || this.wishlistOnly(admin.accountId)) throw new RequestError('A wishlist has no approvals', 403);
+    const asked = this.currentRequest(mbid);
     if (!asked) throw new RequestError('This request isn’t there any more', 404);
     if (asked.status === 'approved') return this.viewed(asked, admin);
     const settings = this.settingsForRequests();
@@ -377,8 +419,9 @@ export class Requests {
     const arrived = known?.albumId !== undefined && known.have === undefined;
     const lookup = arrived ? undefined : await this.lookupByMbid(mbid);
     // As it is now: taken back, or answered, while that was looked up.
-    const existing = this.requests.get(mbid);
+    const existing = this.currentRequest(mbid);
     if (!existing) throw new RequestError('This request isn’t there any more', 404);
+    if (this.wishlistOnly(admin.accountId)) throw new RequestError('Request permissions changed', 409);
     if (existing.status === 'approved') return this.viewed(existing, admin);
     const now = new Date().toISOString();
     if (!lookup) {
@@ -394,7 +437,7 @@ export class Requests {
       settings,
       existing,
       { ...existing, decidedBy: admin.accountId, decidedAt: now },
-      () => this.requests.has(mbid),
+      () => !!this.currentRequest(mbid) && !this.wishlistOnly(admin.accountId),
     );
     return this.viewed(stored, admin, availability);
   }
@@ -402,9 +445,10 @@ export class Requests {
   /** An admin's no: Lidarr never hears of it, and whoever asked sees it declined until they take it off their list. */
   async decline(mbid: string, admin: RequestViewer = OWNER): Promise<AlbumRequest> {
     await this.loaded;
-    const existing = this.requests.get(mbid);
+    if (admin.wishlistOnly || this.wishlistOnly(admin.accountId)) throw new RequestError('A wishlist has no approvals', 403);
+    const existing = this.currentRequest(mbid);
     if (!existing) throw new RequestError('This request isn’t there any more', 404);
-    if (existing.status === 'approved') throw new RequestError('This request has already gone to Lidarr', 409);
+    if (existing.status === 'approved') throw new RequestError('This request has already gone to the library manager', 409);
     const stored: StoredRequest = { ...existing, status: 'declined', decidedBy: admin.accountId, decidedAt: new Date().toISOString() };
     this.save(stored);
     this.requests.set(mbid, stored);
@@ -418,9 +462,9 @@ export class Requests {
 
   private async lookupByMbid(mbid: string): Promise<LidarrLookupAlbum> {
     const lookup = await this.lidarr.albumByMbid(mbid).catch((err: Error) => {
-      throw new RequestError(`Lidarr couldn't look up this album: ${err.message}`, 502);
+      throw new RequestError(`The library manager couldn't look up this album: ${err.message}`, 502);
     });
-    if (!lookup) throw new RequestError('Album not found in Lidarr’s metadata', 404);
+    if (!lookup) throw new RequestError('Album not found in the library manager’s metadata', 404);
     return lookup;
   }
 
@@ -473,7 +517,7 @@ export class Requests {
     throw new RequestError(`Couldn't find “${title}” by ${ref.artistName} on MusicBrainz`, 404);
   }
 
-  private async addToLidarr(lookup: LidarrLookupAlbum, settings: RequestSettings): Promise<LidarrAlbum> {
+  private async addToLidarr(lookup: LidarrLookupAlbum, settings: RequestSettings, stillAsked: () => boolean): Promise<LidarrAlbum> {
     const album: LidarrLookupAlbum = {
       ...lookup,
       monitored: true,
@@ -493,11 +537,12 @@ export class Requests {
         addOptions: { monitor: 'none', searchForMissingAlbums: false },
       };
     }
+    if (!stillAsked()) throw new RequestError('This request was taken back meanwhile', 409);
     try {
       return await this.lidarr.addAlbum(album);
     } catch (err) {
       const msg = err instanceof LidarrError ? err.message : String(err);
-      throw new RequestError(`Lidarr refused to add the album: ${msg}`, 502);
+      throw new RequestError(`The library manager refused to add the album: ${msg}`, 502);
     }
   }
 
@@ -507,9 +552,13 @@ export class Requests {
    */
   async list(viewer: RequestViewer = OWNER): Promise<AlbumRequest[]> {
     await this.loaded;
+    if (viewer.wishlistOnly || this.wishlistOnly(viewer.accountId)) return wishlist(this.storage.db, viewer.accountId);
     await this.settleArrived();
     const statuses = await this.statuses();
     const askers = this.askers();
+    for (const r of this.requests.values()) {
+      if (r.status !== 'approved' && !askers.has(r.mbid)) this.forget(r.mbid);
+    }
     const names = this.names();
     const waitingFirst = (r: StoredRequest) => (viewer.everyone && r.status === 'waiting' ? 0 : 1);
     const shown = [...this.requests.values()]
@@ -530,20 +579,27 @@ export class Requests {
   async remove(mbid: string, viewer: RequestViewer = OWNER) {
     await this.loaded;
     const { db } = this.storage;
+    if (viewer.wishlistOnly || this.wishlistOnly(viewer.accountId)) return removeWish(db, viewer.accountId, mbid);
     if (!viewer.everyone) {
       const { changes } = db.prepare('DELETE FROM album_request_askers WHERE mbid = ? AND account_id = ?').run(mbid, viewer.accountId);
       if (!changes || db.prepare('SELECT 1 FROM album_request_askers WHERE mbid = ?').get(mbid)) return;
     }
+    this.forget(mbid);
+  }
+
+  private forget(mbid: string) {
     this.requests.delete(mbid);
     this.filesSeen.delete(mbid);
-    db.prepare('DELETE FROM album_requests WHERE mbid = ?').run(mbid);
+    this.storage.db.prepare('DELETE FROM album_requests WHERE mbid = ?').run(mbid);
   }
 
   /**
    * The account has looked at Requests: its own requests among `mbids` (every one of them when not given) are no longer
    * news, for the badge on Requests.
    */
-  markSeen(accountId: number, mbids?: string[]) {
+  markSeen(accountId: number, mbids?: string[], wishlistOnly = false) {
+    // A saved album never has news. An old request for the same album keeps its own seen state.
+    if (wishlistOnly || this.wishlistOnly(accountId)) return;
     const { db } = this.storage;
     const now = new Date().toISOString();
     if (!mbids) {
@@ -558,43 +614,39 @@ export class Requests {
    * Availability for an album known only by name (e.g. a Deezer song's album). `seen`: the library as the account asking
    * may see it, when that's only some sources.
    */
-  async availabilityByName(artistName: string, albumTitle: string, seen?: LibraryView): Promise<Availability> {
-    return seenBy(await this.everyonesByName(artistName, albumTitle), seen);
-  }
-
-  private async everyonesByName(artistName: string, albumTitle: string): Promise<Availability> {
-    await this.loaded;
-    const albumId = await this.library.albumIdByName(artistName, albumTitle);
-    const album = albumId ? await this.library.album(albumId) : undefined;
+  async availabilityByName(artistName: string, albumTitle: string, seen?: LibraryView, wishlistOnly = false): Promise<Availability> {
+    const library = wishlistOnly && seen ? seen : this.library;
+    const albumId = await library.albumIdByName(artistName, albumTitle);
+    const album = albumId ? await library.album(albumId) : undefined;
     const songs: Songs | undefined =
       albumId && album && (album.trackCount < album.totalTrackCount || album.mayBeIncomplete)
         ? { albumId, have: album.trackCount, ...(album.mayBeIncomplete ? {} : { total: album.totalTrackCount }) }
         : undefined;
-    if (albumId && !songs) return { state: 'available', albumId };
+    const local = localAvailability(albumId, songs);
+    if (wishlistOnly) return local;
+    if (local.state === 'available') return seenBy(local, seen);
+    await this.loaded;
     const key = albumKey(artistName, albumTitle);
     // Only requests gone to Lidarr: one waiting for an admin (or declined) is the asker's own news, not the album's.
     const req = [...this.requests.values()].find((r) => r.status === 'approved' && r.keys.includes(key));
-    if (req) return withSongs((await this.statuses()).get(req.mbid) ?? { state: 'waiting' }, songs);
-    return songs ? { state: 'partial', ...songs } : { state: 'none' };
+    return seenBy(req ? withSongs((await this.statuses()).get(req.mbid) ?? { state: 'waiting' }, songs) : local, seen);
   }
 
   /**
    * Availability for any release group, whether or not Playarr requested it. `seen`: the library as the account asking
    * may see it, when that's only some sources.
    */
-  async availability(mbid: string, seen?: LibraryView): Promise<Availability> {
-    return seenBy(await this.everyones(mbid), seen);
-  }
-
-  private async everyones(mbid: string): Promise<Availability> {
-    await this.loaded;
-    const known = await this.library.albumByMbid(mbid);
+  async availability(mbid: string, seen?: LibraryView, wishlistOnly = false): Promise<Availability> {
+    const library = wishlistOnly && seen ? seen : this.library;
+    const known = await library.albumByMbid(mbid);
     const songs = songsOf(known);
-    if (known?.albumId !== undefined && !songs) return { state: 'available', albumId: known.albumId };
-    if (this.requests.get(mbid)?.status === 'approved') return withSongs((await this.statuses()).get(mbid) ?? { state: 'waiting' }, songs);
-    if (known?.monitored) return withSongs({ state: 'waiting', message: 'Wanted in Lidarr' }, songs);
-    if (songs) return { state: 'partial', ...songs };
-    return { state: 'none' };
+    const local = localAvailability(known?.albumId, songs);
+    if (wishlistOnly) return local;
+    if (local.state === 'available') return seenBy(local, seen);
+    await this.loaded;
+    if (this.requests.get(mbid)?.status === 'approved') return seenBy(withSongs((await this.statuses()).get(mbid) ?? { state: 'waiting' }, songs), seen);
+    if (known?.monitored) return seenBy(withSongs({ state: 'waiting', message: 'The library manager is looking for this album' }, songs), seen);
+    return seenBy(local, seen);
   }
 
   private statuses(): Promise<Map<string, Availability>> {
@@ -673,7 +725,7 @@ export class Requests {
       if (r.status !== 'waiting') continue;
       const known = await this.library.albumByMbid(r.mbid);
       // Only part of it here, or taken back or answered while the library was asked.
-      if (known?.albumId === undefined || known.have !== undefined || this.requests.get(r.mbid) !== r) continue;
+      if (known?.albumId === undefined || known.have !== undefined || this.currentRequest(r.mbid) !== r) continue;
       const stored: StoredRequest = { ...r, status: 'approved', arrivedAt: new Date().toISOString() };
       this.save(stored);
       this.requests.set(r.mbid, stored);
@@ -777,6 +829,12 @@ function songsOf(known: LidarrAlbumRef | undefined): Songs | undefined {
     : undefined;
 }
 
+/** Only what the account can play, independent of any requests for this album. */
+function localAvailability(albumId: number | undefined, songs: Songs | undefined): Availability {
+  if (songs) return { state: 'partial', ...songs };
+  return albumId === undefined ? { state: 'none' } : { state: 'available', albumId };
+}
+
 /**
  * Availability as an account that hears only some sources has it (`seen`, its view of the library): Lidarr's progress
  * and the household's requests as they are, but no link to an album outside its sources. Such an album, whole, is
@@ -802,7 +860,7 @@ function describe(
   /** Songs of the album already in the library. */
   have = 0,
 ): Availability {
-  if (!album) return { state: 'failed', message: 'Album was removed from Lidarr' };
+  if (!album) return { state: 'failed', message: 'Album was removed from the library manager' };
   // Files the library doesn't have yet (the songs it has came from them, or from elsewhere).
   if ((album.statistics?.trackFileCount ?? 0) > have && !items.length) {
     return { state: 'importing', message: 'Adding to your library…' };
@@ -832,6 +890,6 @@ function describe(
   if (command?.status === 'failed') return { state: 'failed', message: command.message ?? 'Search failed' };
   return {
     state: 'waiting',
-    message: album.monitored ? 'No release found yet. Lidarr will keep looking' : 'Not monitored in Lidarr',
+    message: album.monitored ? 'No release found yet. The library manager will keep looking' : 'The library manager stopped looking for this album',
   };
 }

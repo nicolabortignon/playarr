@@ -16,7 +16,7 @@ import Testing
 
   static func copy(_ id: Int, kind: SourceKind, playing: Bool = false, path: String? = "/music/a.flac") -> TrackCopyMetadata {
     TrackCopyMetadata(
-      fileId: id, playing: playing, source: .init(id: id, name: kind == .folder ? "NAS" : "Lidarr", kind: kind), path: path, size: 41_234_567,
+      fileId: id, playing: playing, source: .init(id: id, name: kind == .folder ? "NAS" : "Library manager", kind: kind), path: path, size: 41_234_567,
       format: AudioFormat(codec: "FLAC", container: "flac", bits: 24, sampleRate: 96_000, channels: 2, lossless: true))
   }
 
@@ -71,12 +71,12 @@ import Testing
   }
 
   @Test func matchesAgainAFolderFileFirst() {
-    let lidarr = Self.copy(1, kind: .lidarr, playing: true)
+    let manager = Self.copy(1, kind: .manager, playing: true)
     let folder = Self.copy(2, kind: .folder)
-    #expect(MetadataFormat.primaryCopy([lidarr, folder])?.fileId == 2)
-    #expect(MetadataFormat.primaryCopy([lidarr])?.fileId == 1)
-    #expect(MetadataFormat.rematchLabel(lidarr: true, busy: false) == "Refresh in Lidarr")
-    #expect(MetadataFormat.rematchLabel(lidarr: false, busy: true) == "Matching…")
+    #expect(MetadataFormat.primaryCopy([manager, folder])?.fileId == 2)
+    #expect(MetadataFormat.primaryCopy([manager])?.fileId == 1)
+    #expect(MetadataFormat.rematchLabel(manager: true, busy: false) == "Refresh in library manager")
+    #expect(MetadataFormat.rematchLabel(manager: false, busy: true) == "Matching…")
     #expect(MetadataFormat.outcome(.review) == "MusicBrainz has a few possible albums: pick one in Settings → Sources → Review matches.")
   }
 }

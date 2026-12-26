@@ -58,6 +58,8 @@ const schema = z.object({
   // Folders that folder sources may use and Settings may browse (comma-separated absolute paths).
   // The Docker image sets /host, where a broad read-only mount of the host goes.
   FOLDER_ROOTS: z.string().default('/'),
+  // Restrict music sources to local folders under explicit roots, leaving public metadata lookups available.
+  LOCAL_FOLDERS_ONLY: z.enum(['on', 'off']).default('off'),
 
   // Requests: where new artists go in Lidarr (defaults: the root folder's own defaults).
   LIDARR_ROOT_FOLDER: z.string().optional(),
@@ -140,10 +142,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       if (idx <= 0) throw new Error(`Invalid PATH_MAP entry "${pair}" (expected from=to)`);
       return [pair.slice(0, idx), pair.slice(idx + 1)] as [string, string];
     });
-  const folderRoots = parsed.data.FOLDER_ROOTS.split(',')
-    .map((r) => r.trim())
+  const roots = parsed.data.FOLDER_ROOTS.split(',').map((r) => r.trim());
+  const folderRoots = roots
     .filter((r) => r.startsWith('/'))
     .map((r) => posix.normalize(r).replace(/(.)\/+$/, '$1'));
+  if (parsed.data.LOCAL_FOLDERS_ONLY === 'on') {
+    if (folderRoots.length !== roots.length || folderRoots.includes('/')) {
+      throw new Error('LOCAL_FOLDERS_ONLY=on requires FOLDER_ROOTS to list absolute folders below /');
+    }
+    if (parsed.data.MEDIA_SOURCE === 'ssh' || parsed.data.MEDIA_SOURCE === 'sftp') {
+      throw new Error('LOCAL_FOLDERS_ONLY=on cannot use remote media. Set MEDIA_SOURCE=local.');
+    }
+    const managerKeys = ['LIDARR_URL', 'LIDARR_API_KEY', 'LIDARR_ROOT_FOLDER', 'LIDARR_QUALITY_PROFILE_ID', 'LIDARR_METADATA_PROFILE_ID'];
+    const configured = managerKeys.filter((key) => cleaned[key] !== undefined);
+    if (configured.length) {
+      throw new Error(`LOCAL_FOLDERS_ONLY=on cannot use a library manager. Unset ${configured.join(', ')}.`);
+    }
+  }
   // Caddy (the https profile) serves Playarr at PLAYARR_DOMAIN: that's its address, and Caddy the proxy to believe,
   // unless PUBLIC_URL and TRUST_PROXY say otherwise.
   const domain = parsed.data.PLAYARR_DOMAIN;

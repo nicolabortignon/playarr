@@ -1,10 +1,10 @@
 import PlayarrAPI
 import SwiftUI
 
-/// Add source (choose Lidarr or a folder) or Edit <name>.
+/// Add source (choose Manager or a folder) or Edit <name>.
 struct SourceFormView: View {
   let source: SourceInfo?
-  let hasLidarr: Bool
+  let hasManager: Bool
   let api: any APISending
   let onSaved: () -> Void
   @State private var kind: SourceKind?
@@ -14,7 +14,7 @@ struct SourceFormView: View {
     NavigationStack {
       Group {
         switch source?.kind ?? kind {
-        case .lidarr: LidarrFormView(model: LidarrFormModel(source: source, api: api), done: done)
+        case .manager: ManagerFormView(model: ManagerFormModel(source: source, api: api), done: done)
         case .folder: FolderFormView(model: FolderFormModel(source: source, api: api), api: api, done: done)
         default: chooser
         }
@@ -26,10 +26,10 @@ struct SourceFormView: View {
 
   private var chooser: some View {
     List {
-      Button { kind = .lidarr } label: {
-        option("server.rack", "Lidarr", hasLidarr ? "Playarr connects to one Lidarr, and it’s already added." : "Your Lidarr library, with requests.")
+      Button { kind = .manager } label: {
+        option("server.rack", "Library manager", hasManager ? "A library manager is already connected." : "Connect your music library and automate searches for albums on your wishlist.")
       }
-      .disabled(hasLidarr)
+      .disabled(hasManager)
       Button { kind = .folder } label: {
         option("folder", "Folder", "Music in a folder: on this server, another machine over SSH or SFTP, or an SMB share. Playarr only reads it.")
       }

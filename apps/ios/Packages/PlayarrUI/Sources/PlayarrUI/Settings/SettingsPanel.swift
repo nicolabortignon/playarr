@@ -15,7 +15,7 @@ public enum SettingsPanel: String, Hashable, Sendable, CaseIterable, Codable {
     case .sources: "Sources"
     case .mixes: "Made for you"
     case .analysis: "Analysis"
-    case .requests: "Requests"
+    case .requests: "Wishlist"
     case .updates: "Updates"
     case .accounts: "Accounts"
     case .away: "Away from home"

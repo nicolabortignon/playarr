@@ -13,18 +13,15 @@ struct AlbumsView: View {
   }
 
   var body: some View {
+    let columns = [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)]
     ScrollView {
       if let error = model.first.error {
         ErrorState(message: error) { await model.refresh() }
       } else if model.albums?.isEmpty == true {
         LibraryEmptyState(systemImage: "square.stack", line: PageLines.albums, session: session)
-      } else {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 24) {
-          if let albums = model.albums {
-            ForEach(albums) { AlbumCard(album: $0) }
-          } else {
-            CardSkeletons()
-          }
+      } else if let albums = model.albums {
+        LazyVGrid(columns: columns, spacing: 24) {
+          ForEach(albums) { AlbumCard(album: $0) }
         }
         .padding(20)
         if model.hasMore {
@@ -38,6 +35,10 @@ struct AlbumsView: View {
           }
           .padding(.bottom, 24)
         }
+      } else {
+        // A separate grid keeps SwiftUI from reusing placeholder cells when the first page arrives.
+        LazyVGrid(columns: columns, spacing: 24) { CardSkeletons() }
+          .padding(20)
       }
     }
     .pageHeader("Albums", count: model.total.map { Format.plural($0, "album") })

@@ -27,7 +27,7 @@ import Testing
     #expect(Discography(air, wanted: "Talkie Walkie (Deluxe)").highlighted == "rg-2")
     let missing = Discography(air, wanted: "Kelly Watch the Stars")
     #expect(missing.highlighted == nil)
-    #expect(missing.notice == "“Kelly Watch the Stars” isn’t among these albums and EPs; it’s probably a single or a compilation. You can still request it from the song.")
+    #expect(missing.notice == "“Kelly Watch the Stars” isn’t among these albums and EPs. It may be a single or a compilation.")
   }
 
   @Test func saysWhenMusicBrainzListsNothing() {

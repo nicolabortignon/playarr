@@ -16,7 +16,7 @@ import Testing
     #expect(context.gate.allowsRequests)  // health not known yet
     await context.refreshHealth()
     #expect(!context.gate.allowsRequests)
-    #expect(context.gate.hasLidarr)
+    #expect(context.gate.hasManager)
     context.update(account(canRequest: false))
     #expect(!context.gate.canRequest)
   }
@@ -27,15 +27,15 @@ import Testing
     let context = context(api)
     await context.refreshHealth()
     #expect(context.healthFailed)
-    #expect(context.gate.hasLidarr)  // assumed, as before it answered
+    #expect(context.gate.hasManager)  // assumed, as before it answered
     // Known once: a later failure keeps what was known.
-    api.on(.get, "/api/health", health(lidarr: false, requests: false))
+    api.on(.get, "/api/health", health(manager: false, requests: false))
     await context.refreshHealth()
     #expect(!context.healthFailed)
     api.fail(.get, "/api/health", status: 502, "Bad gateway")
     await context.refreshHealth()
     #expect(!context.healthFailed)
-    #expect(!context.gate.hasLidarr)
+    #expect(!context.gate.hasManager)
   }
 
   @Test func asksForTheLibraryAgainOnceHealthSaysItChanged() async {

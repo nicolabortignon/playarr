@@ -1,6 +1,16 @@
 extension API {
-    /// Album requests (Lidarr), when requests are on and the account may request. A member's list holds the requests they
-    /// asked for; an admin's every request, those waiting for an answer first.
+    /// A private save or removal must never become a library search or delete a shared entry if permissions change.
+    public enum Wishlist {
+        public static func save(_ album: AlbumRef) -> Endpoint<AlbumRequest> {
+            Endpoint(.post, "/api/wishlist", body: album)
+        }
+
+        public static func remove(mbid: String) -> Endpoint<NoContent> {
+            Endpoint(.delete, "/api/wishlist/\(Endpoint<NoContent>.segment(mbid))")
+        }
+    }
+
+    /// Both kinds of wishlist use this list. The mutations here are for managed albums.
     public enum Requests {
         public static func list() -> Endpoint<[AlbumRequest]> { Endpoint(.get, "/api/requests") }
         public static func request(_ album: AlbumRef) -> Endpoint<AlbumRequest> { Endpoint(.post, "/api/requests", body: album) }
@@ -10,7 +20,7 @@ extension API {
             Endpoint(.delete, "/api/requests/\(Endpoint<NoContent>.segment(mbid))")
         }
 
-        /// An admin's yes to a request waiting for approval: it goes to Lidarr.
+        /// An admin's yes to a request waiting for approval: it goes to Manager.
         public static func approve(mbid: String) -> Endpoint<AlbumRequest> {
             Endpoint(.post, "/api/requests/\(Endpoint<AlbumRequest>.segment(mbid))/approve")
         }

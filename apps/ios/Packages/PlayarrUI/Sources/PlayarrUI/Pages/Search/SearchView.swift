@@ -5,7 +5,7 @@ import SwiftUI
 /// library's results, and what's beyond the library whenever there's anything there.
 struct SearchView: View {
   @State private var model: SearchModel
-  /// What's beyond the library (Lidarr's search, else MusicBrainz's), told what's typed here.
+  /// What's beyond the library (Manager's search, else MusicBrainz's), told what's typed here.
   @State private var beyond: DiscoverSearchModel?
   @Environment(AccountSession.self) private var session
   @FocusState private var searchFocused: Bool
@@ -61,7 +61,7 @@ struct SearchView: View {
     .task(id: discover.map(ObjectIdentifier.init)) {
       if let discover, beyond == nil { beyond = DiscoverSearchModel(context: discover) }
     }
-    // Beyond the library is asked too, with or without Lidarr (the server asks MusicBrainz then), from two letters:
+    // Beyond the library is asked too, with or without Manager (the server asks MusicBrainz then), from two letters:
     // the model waits for them.
     .task(id: [model.query, beyond.map { "\(ObjectIdentifier($0))" } ?? ""]) {
       beyond?.update(model.query)
@@ -108,7 +108,7 @@ struct SearchView: View {
     .padding(.horizontal, 20)
   }
 
-  /// The server can look beyond the library for what's typed: with Lidarr, else on MusicBrainz.
+  /// The server can look beyond the library for what's typed: with Manager, else on MusicBrainz.
   private var asksBeyond: Bool { beyond != nil && model.query.count >= DiscoverSearchModel.minimumLength }
 
   /// Nothing in the library (docs/design.md, The lines). While what's beyond it may have something, it says so and lets

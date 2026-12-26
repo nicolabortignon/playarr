@@ -9,9 +9,9 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
     public var username: String
     public var name: String
     public var role: AccountRole
-    /// May ask for albums: true for `requestAccess` `on` and `ask` alike.
+    /// May ask for albums: true for `on`, `ask` and `wishlist`.
     public var canRequest: Bool
-    /// Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to Lidarr). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
+    /// Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to the library manager). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
     public var requestAccess: RequestAccess?
     public var sources: [Int]?
     public var hasPassword: Bool
@@ -92,13 +92,13 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
     public var trackCount: Int
     public var totalTrackCount: Int
     public var coverUrl: String?
-    /// The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (Lidarr's, a folder file's, or its Cover Art Archive fallback), even a gray one.
+    /// The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (the library manager's, a folder file's, or its Cover Art Archive fallback), even a gray one.
     public var coverColor: String?
     /// The vivid accent the cover gives, `#rrggbb`, picked as the apps pick theirs (the web's `accentOf`; lifted until it's legible on the dark app). Absent when the cover has no color to give (a gray or black-and-white one), or hasn't been read yet (no `coverColor`).
     public var coverAccent: String?
     public var addedAt: String?
     public var format: AudioFormat?
-    /// MusicBrainz release group, when known: what a request for the rest of the album asks Lidarr for.
+    /// MusicBrainz release group, when known: what a request for the rest of the album asks the library manager for.
     public var mbid: String?
     /// No source knows how many songs the album has (folder files without a track total or a MusicBrainz match), and the songs here don't look like all of it (just one, or numbers with gaps): the rest can be requested.
     public var mayBeIncomplete: Bool?
@@ -140,13 +140,13 @@ public struct AlbumDetail: Codable, Hashable, Sendable, Identifiable {
     public var trackCount: Int
     public var totalTrackCount: Int
     public var coverUrl: String?
-    /// The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (Lidarr's, a folder file's, or its Cover Art Archive fallback), even a gray one.
+    /// The cover's dominant color, `#rrggbb`: what it reads as from afar, for the space a loading cover takes. Present once the server has read the cover (the library manager's, a folder file's, or its Cover Art Archive fallback), even a gray one.
     public var coverColor: String?
     /// The vivid accent the cover gives, `#rrggbb`, picked as the apps pick theirs (the web's `accentOf`; lifted until it's legible on the dark app). Absent when the cover has no color to give (a gray or black-and-white one), or hasn't been read yet (no `coverColor`).
     public var coverAccent: String?
     public var addedAt: String?
     public var format: AudioFormat?
-    /// MusicBrainz release group, when known: what a request for the rest of the album asks Lidarr for.
+    /// MusicBrainz release group, when known: what a request for the rest of the album asks the library manager for.
     public var mbid: String?
     /// No source knows how many songs the album has (folder files without a track total or a MusicBrainz match), and the songs here don't look like all of it (just one, or numbers with gaps): the rest can be requested.
     public var mayBeIncomplete: Bool?
@@ -249,6 +249,8 @@ public struct AlbumRef: Codable, Hashable, Sendable {
 
 /// GET /api/requests: a member gets the requests they asked for, an admin every request, the ones waiting for approval first.
 public struct AlbumRequest: Codable, Hashable, Sendable {
+    /// Saved for this account only. Never queued for approval or acquisition.
+    public var wishlistOnly: Bool?
     public var mbid: String
     public var title: String
     public var artistName: String
@@ -259,12 +261,13 @@ public struct AlbumRequest: Codable, Hashable, Sendable {
     public var mine: Bool?
     /// Only for admins: the other accounts that asked for it, by display name, the first to ask first.
     public var askedBy: [String]?
-    /// Absent once it has gone to Lidarr (asked for by an account that may request, or approved); `waiting` while an admin hasn't answered, `declined` after one said no.
+    /// Absent once it has gone to the library manager (asked for by an account that may request, or approved); `waiting` while an admin hasn't answered, `declined` after one said no.
     public var approval: RequestApproval?
     /// One of the account's own that arrived, or was declined, since the account last looked at Requests (`POST /api/requests/seen`).
     public var unseen: Bool?
 
-    public init(mbid: String, title: String, artistName: String, coverUrl: String? = nil, requestedAt: String, availability: Availability, mine: Bool? = nil, askedBy: [String]? = nil, approval: RequestApproval? = nil, unseen: Bool? = nil) {
+    public init(wishlistOnly: Bool? = nil, mbid: String, title: String, artistName: String, coverUrl: String? = nil, requestedAt: String, availability: Availability, mine: Bool? = nil, askedBy: [String]? = nil, approval: RequestApproval? = nil, unseen: Bool? = nil) {
+        self.wishlistOnly = wishlistOnly
         self.mbid = mbid
         self.title = title
         self.artistName = artistName
@@ -1198,29 +1201,32 @@ public struct FolderListing: Codable, Hashable, Sendable {
     }
 }
 
-/// GET /api/health. Everyone hears whether things are fine; the details (Lidarr's version, and why Lidarr or the music can't be reached, which can name addresses and paths) go to admins only.
+/// GET /api/health. Everyone hears whether things are fine; the details (the library manager's version, and why the library manager or the music can't be reached, which can name addresses and paths) go to admins only.
 public struct HealthStatus: Codable, Hashable, Sendable {
+    /// Private wishlist additions stay on this server and never start a search.
+    public var wishlistOnly: Bool?
     public var ok: Bool
-    /// Absent when there is no Lidarr source. `version` and `error` only for admins.
-    public var lidarr: Lidarr?
+    /// Absent when there is no library manager. `version` and `error` only for admins.
+    public var manager: Manager?
     /// `error` only for admins.
     public var media: Media
     public var library: LibraryStats?
-    /// A Lidarr source is set up and requests are allowed in Settings.
+    /// This account can add to a private wishlist or send albums to the configured library manager.
     public var requests: Bool
     /// The database answers (a trivial query). An update waits for this, not `ok`, before it counts the new version as started (docker/update.sh). Absent from servers before it was added.
     public var database: Database?
 
-    public init(ok: Bool, lidarr: Lidarr? = nil, media: Media, library: LibraryStats? = nil, requests: Bool, database: Database? = nil) {
+    public init(wishlistOnly: Bool? = nil, ok: Bool, manager: Manager? = nil, media: Media, library: LibraryStats? = nil, requests: Bool, database: Database? = nil) {
+        self.wishlistOnly = wishlistOnly
         self.ok = ok
-        self.lidarr = lidarr
+        self.manager = manager
         self.media = media
         self.library = library
         self.requests = requests
         self.database = database
     }
 
-    public struct Lidarr: Codable, Hashable, Sendable {
+    public struct Manager: Codable, Hashable, Sendable {
         public var ok: Bool
         public var version: String?
         public var error: String?
@@ -1368,9 +1374,9 @@ public struct ListedAccount: Codable, Hashable, Sendable, Identifiable {
     public var username: String
     public var name: String
     public var role: AccountRole
-    /// May ask for albums: true for `requestAccess` `on` and `ask` alike.
+    /// May ask for albums: true for `on`, `ask` and `wishlist`.
     public var canRequest: Bool
-    /// Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to Lidarr). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
+    /// Whether its requests wait for an admin's approval (`ask`, for members only: an admin's own go straight to the library manager). Missing from servers older than this field: `canRequest` alone, `on` or `off`.
     public var requestAccess: RequestAccess?
     public var sources: [Int]?
     public var hasPassword: Bool
@@ -2685,7 +2691,7 @@ public struct RecommendedTrack: Codable, Hashable, Sendable {
     public var because: String
     /// Set when the song is in the library: play it or add it directly.
     public var track: Track?
-    /// Set when it isn't: request its album through Lidarr.
+    /// Set when it isn't: request its album through the library manager.
     public var album: AlbumRef?
     public var availability: Availability?
     /// Lead artist, for linking: `artistId` when they're in the library, else their discover page by `artistMbid`.
@@ -2710,7 +2716,7 @@ public struct RecommendedTrack: Codable, Hashable, Sendable {
 /// POST /api/files/:fileId/rematch: what matching a file on MusicBrainz again did.
 public enum RematchResult: Codable, Hashable, Sendable {
     case folder(Folder)
-    case lidarr(Lidarr)
+    case manager(Manager)
     /// A `kind` this version of the app doesn't know yet.
     case unknown(String)
 
@@ -2719,7 +2725,7 @@ public enum RematchResult: Codable, Hashable, Sendable {
     public var kind: String {
         switch self {
         case .folder: "folder"
-        case .lidarr: "lidarr"
+        case .manager: "manager"
         case .unknown(let value): value
         }
     }
@@ -2728,7 +2734,7 @@ public enum RematchResult: Codable, Hashable, Sendable {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
         case "folder": self = .folder(try Folder(from: decoder))
-        case "lidarr": self = .lidarr(try Lidarr(from: decoder))
+        case "manager": self = .manager(try Manager(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2736,7 +2742,7 @@ public enum RematchResult: Codable, Hashable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         switch self {
         case .folder(let value): try value.encode(to: encoder)
-        case .lidarr(let value): try value.encode(to: encoder)
+        case .manager(let value): try value.encode(to: encoder)
         case .unknown: break
         }
         var container = encoder.container(keyedBy: TagKey.self)
@@ -2798,8 +2804,8 @@ public enum RematchResult: Codable, Hashable, Sendable {
         }
     }
 
-    public struct Lidarr: Codable, Hashable, Sendable {
-        /// Lidarr is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync.
+    public struct Manager: Codable, Hashable, Sendable {
+        /// The library manager is refreshing the artist from MusicBrainz; Playarr picks the changes up on its next sync.
         public var message: String
 
         public init(message: String) {
@@ -2864,20 +2870,22 @@ public struct RenderProgress: Codable, Hashable, Sendable {
     }
 }
 
-/// How an account's album requests go: straight to Lidarr, to an admin to approve or decline first, or not at all.
+/// How an account adds albums: automatic, subject to approval, private wishlist only, or disabled.
 public enum RequestAccess: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
     case on
     case ask
+    case wishlist
     case off
     /// A value this version of the app doesn't know yet.
     case unknown(String)
 
-    public static let allCases: [RequestAccess] = [.on, .ask, .off]
+    public static let allCases: [RequestAccess] = [.on, .ask, .wishlist, .off]
 
     public init(rawValue: String) {
         switch rawValue {
         case "on": self = .on
         case "ask": self = .ask
+        case "wishlist": self = .wishlist
         case "off": self = .off
         default: self = .unknown(rawValue)
         }
@@ -2887,6 +2895,7 @@ public enum RequestAccess: RawRepresentable, Codable, Hashable, Sendable, CaseIt
         switch self {
         case .on: "on"
         case .ask: "ask"
+        case .wishlist: "wishlist"
         case .off: "off"
         case .unknown(let value): value
         }
@@ -2902,7 +2911,7 @@ public enum RequestAccess: RawRepresentable, Codable, Hashable, Sendable, CaseIt
     }
 }
 
-/// Where a request stands with the admins, until it goes to Lidarr: waiting for one to approve or decline it, or declined.
+/// Where a request stands with the admins, until it goes to the library manager: waiting for one to approve or decline it, or declined.
 public enum RequestApproval: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
     case waiting
     case declined
@@ -2939,9 +2948,9 @@ public enum RequestApproval: RawRepresentable, Codable, Hashable, Sendable, Case
 
 public struct RequestSettings: Codable, Hashable, Sendable {
     public var enabled: Bool
-    /// Run Lidarr's album search right after adding; off leaves it to Lidarr's schedule.
+    /// Run the library manager's album search right after adding; off leaves it to the library manager's schedule.
     public var searchOnAdd: Bool
-    /// Unset: .env, else Lidarr's default.
+    /// Unset: .env, else the library manager's default.
     public var rootFolderPath: String?
     public var qualityProfileId: Int?
     public var metadataProfileId: Int?
@@ -2955,27 +2964,27 @@ public struct RequestSettings: Codable, Hashable, Sendable {
     }
 }
 
-/// GET /api/settings/requests: the settings, and Lidarr's choices (absent when Lidarr isn't set up or can't be reached).
+/// GET /api/settings/requests: the settings, and the library manager's choices (absent when the library manager isn't set up or can't be reached).
 public struct RequestSettingsInfo: Codable, Hashable, Sendable {
     public var enabled: Bool
-    /// Run Lidarr's album search right after adding; off leaves it to Lidarr's schedule.
+    /// Run the library manager's album search right after adding; off leaves it to the library manager's schedule.
     public var searchOnAdd: Bool
-    /// Unset: .env, else Lidarr's default.
+    /// Unset: .env, else the library manager's default.
     public var rootFolderPath: String?
     public var qualityProfileId: Int?
     public var metadataProfileId: Int?
-    public var lidarr: Bool
+    public var manager: Bool
     public var options: Options?
-    /// Why the options are missing, when Lidarr is set up.
+    /// Why the options are missing, when the library manager is set up.
     public var error: String?
 
-    public init(enabled: Bool, searchOnAdd: Bool, rootFolderPath: String? = nil, qualityProfileId: Int? = nil, metadataProfileId: Int? = nil, lidarr: Bool, options: Options? = nil, error: String? = nil) {
+    public init(enabled: Bool, searchOnAdd: Bool, rootFolderPath: String? = nil, qualityProfileId: Int? = nil, metadataProfileId: Int? = nil, manager: Bool, options: Options? = nil, error: String? = nil) {
         self.enabled = enabled
         self.searchOnAdd = searchOnAdd
         self.rootFolderPath = rootFolderPath
         self.qualityProfileId = qualityProfileId
         self.metadataProfileId = metadataProfileId
-        self.lidarr = lidarr
+        self.manager = manager
         self.options = options
         self.error = error
     }
@@ -3450,7 +3459,7 @@ public struct SourceInfo: Codable, Hashable, Sendable, Identifiable {
     public var syncing: Bool
     public var songs: Int
     public var albums: Int
-    /// Albums this source has every song of (their length known from Lidarr, a MusicBrainz match or the files' track total).
+    /// Albums this source has every song of (their length known from the library manager, a MusicBrainz match or the files' track total).
     public var albumsComplete: Int
     /// Albums this source has some of the songs of.
     public var albumsIncomplete: Int
@@ -3531,7 +3540,7 @@ public struct SourceInput: Codable, Hashable, Sendable {
     public var kind: SourceKind?
     public var name: String?
     public var enabled: Bool?
-    /// Lidarr: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise).
+    /// Library manager: url, apiKey. Folder: path, plus access/host/port/user/password for SSH, SFTP or SMB, with privateKeyPath (SSH, SFTP) or domain (SMB); for SMB, `path` is /share/folder. Leaving a secret out keeps the saved one, but only for the same server: the saved API key for the same address, the saved password for the same host, port and user (400 otherwise).
     public var settings: Settings?
 
     public init(kind: SourceKind? = nil, name: String? = nil, enabled: Bool? = nil, settings: Settings? = nil) {
@@ -3569,16 +3578,16 @@ public struct SourceInput: Codable, Hashable, Sendable {
 }
 
 public enum SourceKind: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
-    case lidarr
+    case manager
     case folder
     /// A value this version of the app doesn't know yet.
     case unknown(String)
 
-    public static let allCases: [SourceKind] = [.lidarr, .folder]
+    public static let allCases: [SourceKind] = [.manager, .folder]
 
     public init(rawValue: String) {
         switch rawValue {
-        case "lidarr": self = .lidarr
+        case "manager": self = .manager
         case "folder": self = .folder
         default: self = .unknown(rawValue)
         }
@@ -3586,7 +3595,7 @@ public enum SourceKind: RawRepresentable, Codable, Hashable, Sendable, CaseItera
 
     public var rawValue: String {
         switch self {
-        case .lidarr: "lidarr"
+        case .manager: "manager"
         case .folder: "folder"
         case .unknown(let value): value
         }
@@ -3694,7 +3703,7 @@ public struct TrackCopyMetadata: Codable, Hashable, Sendable {
     public var source: Source
     /// Where the source keeps the file: home network only.
     public var path: String?
-    /// Where Playarr reads it, when that differs (a Lidarr path mapped through PATH_MAP): home network only.
+    /// Where Playarr reads it, when that differs (a managed path mapped through PATH_MAP): home network only.
     public var readPath: String?
     public var size: Int
     public var format: AudioFormat

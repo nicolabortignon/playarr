@@ -55,9 +55,9 @@ export class Recommendations {
   }
 
   /** `variant` picks a different random set of seeds (0 = evenly spread through the playlist). */
-  async forPlaylist(viewer: Viewer, playlistId: number, variant = 0, signal?: AbortSignal): Promise<RecommendationsResult> {
+  async forPlaylist(viewer: Viewer, playlistId: number, variant = 0, signal?: AbortSignal, wishlistOnly = false): Promise<RecommendationsResult> {
     const playlist = await this.playlists.get(playlistId, viewer);
-    return this.forSongs(viewer.library, playlist.items, variant, signal);
+    return this.forSongs(viewer.library, playlist.items, variant, signal, { wishlistOnly });
   }
 
   /**
@@ -65,9 +65,9 @@ export class Recommendations {
    * favorited, playable or not. `variant` 0 starts from the 10 favorited last, what it's into now; another picks a random
    * set, as for a playlist.
    */
-  async forFavorites(viewer: Viewer, variant = 0, signal?: AbortSignal): Promise<RecommendationsResult> {
+  async forFavorites(viewer: Viewer, variant = 0, signal?: AbortSignal, wishlistOnly = false): Promise<RecommendationsResult> {
     const songs = await this.favorites.list(viewer.account, viewer.library);
-    return this.forSongs(viewer.library, songs, variant, signal, { newestFirst: true, leaveOut: this.favorites.songs(viewer.account) });
+    return this.forSongs(viewer.library, songs, variant, signal, { newestFirst: true, leaveOut: this.favorites.songs(viewer.account), wishlistOnly });
   }
 
   /**
@@ -80,7 +80,7 @@ export class Recommendations {
     songs: readonly SeedSong[],
     variant = 0,
     signal?: AbortSignal,
-    { newestFirst = false, leaveOut = [] }: { newestFirst?: boolean; leaveOut?: readonly SeedSong[] } = {},
+    { newestFirst = false, leaveOut = [], wishlistOnly = false }: { newestFirst?: boolean; leaveOut?: readonly SeedSong[]; wishlistOnly?: boolean } = {},
   ): Promise<RecommendationsResult> {
     const random = seededRandom(variant);
     const picked = pickSeeds(uniqueBy(songs, (s) => s.recordingId), MAX_SEEDS, variant, random, newestFirst);
@@ -170,9 +170,9 @@ export class Recommendations {
           m.artistId = await library.artistIdByMbid(artistMbid);
         }
         if (groupMbid) m.album!.mbid = groupMbid;
-        const byMbid = groupMbid ? await this.requests.availability(groupMbid, library) : undefined;
+        const byMbid = groupMbid ? await this.requests.availability(groupMbid, library, wishlistOnly) : undefined;
         m.availability =
-          byMbid && byMbid.state !== 'none' ? byMbid : await this.requests.availabilityByName(m.artistName, m.albumTitle, library);
+          byMbid && byMbid.state !== 'none' ? byMbid : await this.requests.availabilityByName(m.artistName, m.albumTitle, library, wishlistOnly);
       }),
     );
     return { owned, missing, seedCount: seeds.length };
@@ -181,10 +181,7 @@ export class Recommendations {
 
 function coverUrl(rec: LbSimilarRecording): string | undefined {
   if (!rec.caa_id || !rec.caa_release_mbid) return undefined;
-  // Through Lidarr's image CDN: one hop instead of Cover Art Archive's redirects.
-  return remoteArtUrl(
-    `https://images.lidarr.audio/cache/https://coverartarchive.org/release/${rec.caa_release_mbid}/${rec.caa_id}-250.jpg`,
-  );
+  return remoteArtUrl(`https://coverartarchive.org/release/${rec.caa_release_mbid}/${rec.caa_id}-250.jpg`);
 }
 
 function uniqueBy<T>(items: readonly T[], key: (t: T) => string): T[] {

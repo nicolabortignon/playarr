@@ -67,8 +67,7 @@ export function DiscoverArtistPage() {
       <div className="px-5 pt-10 md:px-10 md:pt-14">
         {wantedAlbum && !highlight && artist.albums.length > 0 && (
           <p className="-mt-2 mb-8 max-w-xl text-sm text-muted">
-            “{wantedAlbum}” isn’t among these albums and EPs; it’s probably a single or a compilation. You can still
-            request it from the song.
+            “{wantedAlbum}” isn’t among these albums and EPs. It may be a single or a compilation.
           </p>
         )}
         {[

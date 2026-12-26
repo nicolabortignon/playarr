@@ -15,6 +15,7 @@ struct SessionFailedView: View {
           VStack(spacing: 12) { buttons }
         }
         .padding(.top, 28)
+        HelpAndPrivacyButton().padding(.top, 12)
       }
     }
     .sheet(isPresented: $model.showingAccounts) { AccountSwitcherView(model: model).environment(model.theme) }

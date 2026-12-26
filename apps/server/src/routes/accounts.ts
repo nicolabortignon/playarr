@@ -2,7 +2,8 @@ import type { CreatedAccount } from '@playarr/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AccountError, type Accounts } from '../accounts/accounts.ts';
-import { originOf } from '../accounts/auth.ts';
+import { keptCookie, originOf, sessionCookie } from '../accounts/auth.ts';
+import { RateLimiter } from '../accounts/rateLimit.ts';
 import { adminOnlyMessage, isAdmin, requireAdmin } from '../accounts/rights.ts';
 import type { Sessions } from '../accounts/sessions.ts';
 import type { SetupCodes } from '../accounts/setupCodes.ts';
@@ -14,11 +15,12 @@ const accountInput = z.object({
   role: z.enum(['admin', 'member']),
   canRequest: z.boolean(),
   // Apps that predate it send canRequest alone (see Accounts.update).
-  requestAccess: z.enum(['on', 'ask', 'off']).optional(),
+  requestAccess: z.enum(['on', 'ask', 'wishlist', 'off']).optional(),
   sources: z.array(z.number().int().positive()).max(100).nullable(),
   locked: z.array(z.enum(['playback', 'appearance'])).max(2).optional(),
 });
 const accountPatch = accountInput.partial();
+const deleteSelf = z.strictObject({ password: z.string().min(1).max(200), expectedAccountId: z.number().int().positive().optional() });
 
 type Id = { Params: { id: string } };
 
@@ -28,6 +30,7 @@ export function accountRoutes(
   deps: { accounts: Accounts; sessions: Sessions; setupCodes: SetupCodes; /** PUBLIC_URL, for setup links. */ publicUrl?: string },
 ) {
   const { accounts, sessions, setupCodes } = deps;
+  const confirmations = new RateLimiter();
   const origin = (req: FastifyRequest) => originOf(req, deps.publicUrl);
   // A code redeemed before the owner has a password would end setup mode and lock the owner out.
   const ownerFirst = async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -58,9 +61,30 @@ export function accountRoutes(
     }),
   );
 
+  // Only the current signed-in account, including members. A password is needed even with a valid session.
+  app.post('/api/accounts/me/delete', (req, reply) =>
+    handleAccountErrors(reply, async () => {
+      const auth = req.auth;
+      if (!auth?.session) return reply.code(401).send({ error: 'Sign in to delete your account' });
+      const { password, expectedAccountId } = parseInput(deleteSelf, req.body);
+      // A browser's session cookie may have switched accounts in a different tab.
+      if (expectedAccountId !== undefined && expectedAccountId !== auth.account.id) {
+        return reply.code(409).send({ error: 'You switched accounts. Reload this page before trying again.' });
+      }
+      if (!confirmations.take(req.ip)) return reply.code(429).send({ error: 'Too many attempts. Try again in 15 minutes.' });
+      await accounts.removeSelf(auth.account.id, auth.session.id, password);
+      if (auth.session.via === 'cookie') {
+        reply.header('set-cookie', [sessionCookie(req, null), keptCookie(req, auth.account.id, null)]);
+      }
+      return reply.code(204).send();
+    }),
+  );
+
   app.delete<Id>('/api/accounts/:id', { onRequest: requireAdmin }, (req, reply) =>
     handleAccountErrors(reply, () => {
-      accounts.remove(Number(req.params.id));
+      const id = Number(req.params.id);
+      if (self(req, id)) throw new AccountError('Use Delete my account and confirm your current password', 409);
+      accounts.remove(id);
       return accounts.listed();
     }),
   );

@@ -4,10 +4,10 @@ import Testing
 @testable import PlayarrUI
 
 /// Search's "Not in your library", as the web's (Search.tsx `Beyond`): whenever there's something out there, with or
-/// without Lidarr, saying where it's from, with Request only where requesting is possible.
+/// without Manager, saying where it's from, with Request only where requesting is possible.
 @MainActor @Suite struct BeyondLibraryTests {
-  @Test func withoutLidarrItSaysItsFromMusicBrainzAndOffersNoRequest() {
-    let gate = RequestGate(health: health(lidarr: false, requests: false), account: account(canRequest: true))
+  @Test func withoutManagerItSaysItsFromMusicBrainzAndOffersNoRequest() {
+    let gate = RequestGate(health: health(manager: false, requests: false), account: account(canRequest: true))
     #expect(BeyondLibrary.kicker(gate) == "MusicBrainz · Deezer")
     #expect(BeyondLibrary.explanation(gate) == "Music from MusicBrainz and Deezer that isn’t in your library yet.")
     #expect(BeyondLibrary.songsKicker(gate) == nil)
@@ -17,14 +17,14 @@ import Testing
     #expect(partial == .partial(count: "3/5", summary: "3 of 5 songs in your library", albumId: 70, canRequest: false))
   }
 
-  @Test func withLidarrAndRequestsOnItOffersRequest() {
+  @Test func withManagerAndRequestsOnItOffersRequest() {
     let gate = RequestGate(health: health(), account: account(canRequest: true))
-    #expect(BeyondLibrary.kicker(gate) == "Lidarr · MusicBrainz · Deezer")
-    #expect(BeyondLibrary.explanation(gate) == "Request an album and Lidarr will search your indexers for it. It lands in your library when it’s ready.")
-    #expect(BeyondLibrary.songsKicker(gate) == "Request the album it’s on")
+    #expect(BeyondLibrary.kicker(gate) == "Library manager · MusicBrainz · Deezer")
+    #expect(BeyondLibrary.explanation(gate) == "Your library manager automatically searches for albums you add to your wishlist.")
+    #expect(BeyondLibrary.songsKicker(gate) == "Add the song’s album to your wishlist")
     // An account that may not request reads what this is instead.
     let reader = RequestGate(health: health(), account: account(canRequest: false))
-    #expect(BeyondLibrary.kicker(reader) == "Lidarr · MusicBrainz · Deezer")
+    #expect(BeyondLibrary.kicker(reader) == "Library manager · MusicBrainz · Deezer")
     #expect(BeyondLibrary.explanation(reader) == "Music from MusicBrainz and Deezer that isn’t in your library yet.")
   }
 
@@ -55,10 +55,10 @@ import Testing
     #expect(BeyondLibrary.failed(query: "air", model: beyond))
   }
 
-  @Test func theDemoServerWithoutLidarrAnswersFromMusicBrainz() async throws {
+  @Test func theDemoServerWithoutManagerAnswersFromMusicBrainz() async throws {
     let context = DiscoverContext(api: DemoAPI(), account: Demo.account, clock: TestClock(), toast: { _, _ in })
     await context.refreshHealth()
-    #expect(!context.gate.hasLidarr && !context.gate.allowsRequests)
+    #expect(!context.gate.hasManager && !context.gate.allowsRequests)
     let answer = try await context.discover("mass")
     #expect(answer.albums.map(\.title) == ["Mezzanine", "Heligoland", "Blue Lines"])
     #expect(answer.artists.map(\.name) == ["Massive Attack", "Mass Gothic"])

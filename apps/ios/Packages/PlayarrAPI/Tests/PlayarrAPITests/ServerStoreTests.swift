@@ -81,6 +81,23 @@ import Testing
         #expect(store.activeAccount?.account.name == "Nicola")
     }
 
+    @Test func forgetsOnlyTheDeletedAccountWithoutAnotherRequest() throws {
+        let host = uniqueHost()
+        let session = StubProtocol.session(host: host) { _ in
+            Issue.record("The server has already deleted this account")
+            return (401, Data())
+        }
+        let store = ServerStore(directory: directory, secrets: secrets, session: session)
+        let url = URL(string: "http://\(host)")!
+        try store.signedIn(SignInResponse(token: "tok-1", account: account(1, "Nicola")), server: home, at: url)
+        try store.signedIn(SignInResponse(token: "tok-2", account: account(2, "Sam")), server: home, at: url)
+        store.forgetAccount(AccountKey(serverId: "srv-1", accountId: 2))
+        #expect(try secrets.token(for: "srv-1:2") == nil)
+        #expect(try secrets.token(for: "srv-1:1") == "tok-1")
+        #expect(store.activeAccount?.account.id == 1)
+        #expect(store.servers[0].accounts.count == 1)
+    }
+
     @Test func forgetsTheServerWithItsLastAccount() async throws {
         let store = ServerStore(directory: directory, secrets: secrets)
         try store.signedIn(SignInResponse(token: "tok-1", account: account(1, "Nicola")), server: home, at: URL(string: "http://\(uniqueHost())")!)

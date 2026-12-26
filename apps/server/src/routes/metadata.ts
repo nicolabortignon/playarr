@@ -35,12 +35,12 @@ export function metadataRoutes(
         return { kind: 'folder', state, trackId: deps.store.copy(fileId)?.trackId };
       }
       // Lidarr's songs get their metadata from Lidarr: ask it to refresh the artist from MusicBrainz.
-      if (!deps.lidarr?.configured) return reply.code(409).send({ error: 'Lidarr isn’t set up' });
+      if (!deps.lidarr?.configured) return reply.code(409).send({ error: 'The library manager isn’t set up' });
       const file = await deps.lidarr.trackFile(Number(copy.ref));
       await deps.lidarr.command('RefreshArtist', { artistId: file.artistId });
       // Lidarr takes a while; pick its changes up after it has had time.
       setTimeout(() => deps.library.refreshSoon(0), 60_000).unref();
-      return { kind: 'lidarr', message: 'Lidarr is refreshing this artist from MusicBrainz. Changes show up in a minute or two.' };
+      return { kind: 'manager', message: 'The library manager is refreshing this artist from MusicBrainz. Changes show up in a minute or two.' };
     } catch (err) {
       return reply.code(502).send({ error: (err as Error).message });
     }

@@ -37,6 +37,7 @@ How Playarr works today, part by part. The code is the final word; these pages s
 - [ios/offline.md](ios/offline.md): downloads, keep-ahead and playing offline.
 - [ios/layouts.md](ios/layouts.md): portrait, sideways, iPad and iPhone Duo layouts, and accessibility.
 - [ios/release.md](ios/release.md): TestFlight and App Store tooling.
+- [Preparing for App Review](ios/app-review.md) covers the Creative Commons example library, isolated accounts, and review checks.
 
 ## TV app (`apps/tv`)
 

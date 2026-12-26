@@ -29,6 +29,7 @@ export class FolderAccess {
   constructor(
     private readonly store: CatalogStore,
     private readonly tools: {
+      localFoldersOnly?: boolean;
       ffmpeg: string;
       fpcalc: string;
       /** fpcalc runs on this server. */
@@ -64,6 +65,7 @@ export class FolderAccess {
     if (access === 'local') {
       return new LocalFolderFs({ ffmpeg: this.tools.ffmpeg, fpcalc: this.tools.localFingerprints ? this.tools.fpcalc : undefined });
     }
+    if (this.tools.localFoldersOnly) throw new Error('Remote folders are disabled by LOCAL_FOLDERS_ONLY=on');
     if (access === 'smb') {
       if (!this.tools.rclone) throw new Error('SMB shares need rclone on the server');
       if (!settings.host || !settings.user) throw new Error('A share needs a host and a user (guest for guest access)');

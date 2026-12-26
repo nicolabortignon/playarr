@@ -9,7 +9,7 @@ import Testing
 
   static func info(quality: Int? = 4, options: Bool = true) -> RequestSettingsInfo {
     RequestSettingsInfo(
-      enabled: true, searchOnAdd: false, rootFolderPath: "/music", qualityProfileId: quality, lidarr: true,
+      enabled: true, searchOnAdd: false, rootFolderPath: "/music", qualityProfileId: quality, manager: true,
       options: options
         ? .init(
           rootFolders: [.init(path: "/music", freeSpace: 1_610_612_736)],
@@ -19,12 +19,12 @@ import Testing
       error: options ? nil : "Connection refused")
   }
 
-  @Test func listsLidarrsChoicesAfterTheDefaultKeepingAVanishedOne() async {
+  @Test func listsManagersChoicesAfterTheDefaultKeepingAVanishedOne() async {
     let requests = RequestSettingsModel(api: api)
     api.on(.get, path, Self.info())
     await requests.load()
-    #expect(requests.rootFolders.map(\.label) == ["Lidarr’s default", "/music · 1.5 GB free"])
-    #expect(requests.qualityProfiles.map(\.label) == ["Lidarr’s default", "#4 (no longer in Lidarr)", "Lossless"])
+    #expect(requests.rootFolders.map(\.label) == ["Library manager default", "/music · 1.5 GB free"])
+    #expect(requests.qualityProfiles.map(\.label) == ["Library manager default", "#4 (no longer available)", "Lossless"])
     #expect(requests.metadataProfiles.map(\.value) == [nil, 1])
   }
 
@@ -44,17 +44,17 @@ import Testing
     let requests = RequestSettingsModel(api: api)
     api.on(.get, path, Self.info())
     await requests.load()
-    api.fail(.put, path, "Lidarr isn’t set up")
+    api.fail(.put, path, "Manager isn’t set up")
     await requests.setEnabled(false)
     #expect(requests.info?.enabled == true)
-    #expect(requests.notice == "Couldn’t save: Lidarr isn’t set up")
+    #expect(requests.notice == "Couldn’t save: Manager isn’t set up")
   }
 
   @Test func explainsMissingChoicesAndRetries() async {
     let requests = RequestSettingsModel(api: api)
     api.on(.get, path, Self.info(options: false))
     await requests.load()
-    #expect(requests.optionsProblem == "Couldn’t get the choices from Lidarr: Connection refused")
+    #expect(requests.optionsProblem == "Couldn’t load options from the library manager: Connection refused")
     api.on(.get, path, Self.info())
     await requests.retry()
     #expect(requests.optionsProblem == nil)

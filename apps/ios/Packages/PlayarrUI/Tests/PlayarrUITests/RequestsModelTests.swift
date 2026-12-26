@@ -83,7 +83,7 @@ import Testing
     let ref = AlbumRef(mbid: "rg-1", artistName: "Massive Attack", albumTitle: "Mezzanine")
     requests.request(ref)
     #expect(requests.pendingState(for: ref) == .requesting)
-    #expect(requests.buttonState(for: ref, availability: availability(.noneValue), allowed: true).label == "Requesting…")
+    #expect(requests.buttonState(for: ref, availability: availability(.noneValue), allowed: true).label == "Adding…")
     #expect(await clock.nextSleep() == .seconds(2))
     clock.advance(by: .seconds(2))
     await eventually { requests.pendingState(for: ref) == .lookingUp }
@@ -91,31 +91,31 @@ import Testing
     api.on(.get, "/api/requests", [albumRequest("rg-1", "Mezzanine", .searching)])
     await answer.open()
     await eventually { requests.pendingState(for: ref) == nil }
-    #expect(log.toasts == ["Requested “Mezzanine”. Lidarr is searching for it"])
+    #expect(log.toasts == ["Added to wishlist · “Mezzanine”. The library manager is searching for it"])
     #expect(log.invalidated == CacheFamily.requested)
     #expect(requests.requests?.map(\.mbid) == ["rg-1"])
     #expect(notifier.asked == 1)
     #expect(api.bodies(.post, "/api/requests") == [#"{"albumTitle":"Mezzanine","artistName":"Massive Attack","mbid":"rg-1"}"#])
   }
 
-  @Test func saysWhenLidarrWillSearchOnItsSchedule() async {
+  @Test func saysWhenManagerWillSearchOnItsSchedule() async {
     let api = FakeAPI()
     api.on(.get, "/api/requests", [AlbumRequest]())
     api.on(.post, "/api/requests", albumRequest("rg-1", "Mezzanine", .waiting))
     let requests = model(api)
     requests.request(AlbumRef(artistName: "Massive Attack", albumTitle: "Mezzanine"))
     await eventually { !log.toasts.isEmpty }
-    #expect(log.toasts == ["Requested “Mezzanine”. Lidarr will search for it on its schedule"])
+    #expect(log.toasts == ["Added to wishlist · “Mezzanine”. The library manager will search on its schedule"])
   }
 
   @Test func showsTheServersReasonWhenARequestIsRefused() async {
     let api = FakeAPI()
-    api.fail(.post, "/api/requests", status: 403, "Your account can’t request albums")
+    api.fail(.post, "/api/requests", status: 403, "Your wishlist is off")
     let requests = model(api)
     let ref = AlbumRef(artistName: "Massive Attack", albumTitle: "Mezzanine")
     requests.request(ref)
     await eventually { requests.pendingState(for: ref) == nil }
-    #expect(log.errors == ["Your account can’t request albums"])
+    #expect(log.errors == ["Your wishlist is off"])
     #expect(log.toasts.isEmpty)
   }
 
@@ -185,8 +185,8 @@ import Testing
     let ref = AlbumRef(mbid: "rg-1", artistName: "Massive Attack", albumTitle: "Mezzanine")
     requests.request(ref)
     await eventually { requests.pendingState(for: ref) == nil && requests.requests?.isEmpty == false }
-    #expect(log.toasts == ["Requested “Mezzanine”. It goes to Lidarr once an admin approves it"])
-    // Search still says nobody asked for it (an admin hasn't sent it to Lidarr); the account's own list knows better.
+    #expect(log.toasts == ["Added to wishlist · “Mezzanine”. The library manager will search after admin approval"])
+    // Search still says nobody asked for it (an admin hasn't sent it to Manager); the account's own list knows better.
     #expect(requests.buttonState(for: ref, availability: availability(.noneValue), allowed: true) == .awaitingApproval)
     // Known only by name, as an album from its tags is.
     let byName = AlbumRef(artistName: "massive attack", albumTitle: "Mezzanine")
@@ -223,7 +223,7 @@ import Testing
     await approving.value
     #expect(api.calls(.post, "/api/requests/rg-1/approve").count == 1)
     #expect(requests.answering.isEmpty)
-    #expect(log.toasts == ["Approved “Mezzanine”. Lidarr is searching for it"])
+    #expect(log.toasts == ["Approved “Mezzanine”. The library manager is searching for it"])
     #expect(log.invalidated == CacheFamily.requested)
     #expect(requests.requests?.first?.approval == nil)
     #expect(notifier.asked == 1)
@@ -245,11 +245,11 @@ import Testing
 
   @Test func saysWhyAnAnswerWasRefused() async {
     let api = FakeAPI()
-    api.fail(.post, "/api/requests/rg-1/decline", status: 409, "“Mezzanine” has already gone to Lidarr")
+    api.fail(.post, "/api/requests/rg-1/decline", status: 409, "“Mezzanine” has already gone to Manager")
     api.on(.get, "/api/requests", [albumRequest("rg-1", "Mezzanine", .searching)])
     let requests = model(api)
     await requests.decline(waitingRequest("rg-1", "Mezzanine", mine: false))
-    #expect(log.errors == ["“Mezzanine” has already gone to Lidarr"])
+    #expect(log.errors == ["“Mezzanine” has already gone to Manager"])
     #expect(requests.requests?.first?.availability.state == .searching)
   }
 

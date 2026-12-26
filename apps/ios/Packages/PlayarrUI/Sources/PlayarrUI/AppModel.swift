@@ -90,7 +90,7 @@ public final class AppModel {
     }
 
     /// Signed in to the demo library, playing silence: for UI tests (`-UITestsDemo`). Nothing is kept. `requests`: the
-    /// demo with Lidarr and an album to request, signed in as a member who may request, one who asks first, or an admin
+    /// demo with Manager and an album to request, signed in as a member who may request, one who asks first, or an admin
     /// (`-UITestsRequests`, `DemoRequestsAPI`). `api`: another server to answer (one that can't be reached, for the
     /// error states). `scratch`: where its files and settings go (a new temporary folder and suite when nil).
     public static func demo(requests: DemoRequestsAPI.Asker? = nil, api custom: (any APISending)? = nil, scratch: Scratch? = nil) -> AppModel {
@@ -133,6 +133,17 @@ public final class AppModel {
     private static func forget(_ scratch: Scratch) {
         try? FileManager.default.removeItem(at: scratch.folder)
         UserDefaults.standard.removePersistentDomain(forName: scratch.defaults)
+    }
+
+    /// The server has deleted this account. Close its player before clearing the queue, cached answers and downloads.
+    func accountDeleted(_ key: AccountKey) async {
+        store.forgetAccount(key)
+        syncSession()
+        // The server supplies this path component. Only remove a single account inside the app's own folder.
+        guard key.accountId > 0, !key.serverId.isEmpty, !key.serverId.contains("/"), ![".", ".."].contains(key.serverId) else { return }
+        await DownloadStore.removeEverything(in: .of(key), transport: URLSessionTransport.background)
+        try? FileManager.default.removeItem(at: AccountSession.folder(for: key))
+        try? FileManager.default.removeItem(at: AccountSession.imageFolder(for: key))
     }
 
     /// Opens the session of the active, signed-in account, closing the one before; none while signed out. An account

@@ -53,7 +53,7 @@ public struct SourcesPanel: View {
         if !model.canEdit { AdminOnlyNotice() }
         Section {
           if model.sources.isEmpty {
-            Text("No sources yet. Add Lidarr or a folder to start your library.").foregroundStyle(.secondary)
+            Text("Add a music folder or connect a library manager to get started.").foregroundStyle(.secondary)
           }
           let sources = model.sources
           ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
@@ -81,8 +81,8 @@ public struct SourcesPanel: View {
     .refreshable { await model.load() }
     .sheet(item: $sheet) { sheet in
       switch sheet {
-      case .add: SourceFormView(source: nil, hasLidarr: model.hasLidarr, api: api) { Task { await model.saved() } }
-      case .edit(let source): SourceFormView(source: source, hasLidarr: model.hasLidarr, api: api) { Task { await model.saved() } }
+      case .add: SourceFormView(source: nil, hasManager: model.hasManager, api: api) { Task { await model.saved() } }
+      case .edit(let source): SourceFormView(source: source, hasManager: model.hasManager, api: api) { Task { await model.saved() } }
       case .review(let id): ReviewView(sourceId: id, api: api) { Task { await model.load() } }
       case .organize(let id): OrganizeView(sourceId: id, api: api, libraryChanged: libraryChanged)
       }

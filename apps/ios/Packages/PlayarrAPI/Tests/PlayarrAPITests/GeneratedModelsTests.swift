@@ -74,7 +74,7 @@ import Testing
 
     @Test func readsTheOtherUnion() throws {
         #expect(try decode(RematchResult.self, #"{"kind":"folder","state":"review","trackId":12}"#) == .folder(.init(state: .review, trackId: 12)))
-        #expect(try decode(RematchResult.self, #"{"kind":"lidarr","message":"Refreshing"}"#) == .lidarr(.init(message: "Refreshing")))
+        #expect(try decode(RematchResult.self, #"{"kind":"manager","message":"Refreshing"}"#) == .manager(.init(message: "Refreshing")))
     }
 
     @Test func readsAYearAsAStatsRange() throws {

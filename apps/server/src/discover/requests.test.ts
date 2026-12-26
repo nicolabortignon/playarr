@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RequestSettings } from '@playarr/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Accounts } from '../accounts/accounts.ts';
 import { freshDb, tempDir } from '../catalog/testFixtures.ts';
 import type { LidarrClient } from '../lidarr/client.ts';
 import type { LidarrLookupAlbum } from '../lidarr/types.ts';
@@ -92,6 +93,153 @@ function clockAt(at: string) {
 }
 
 describe('Requests', () => {
+  describe('private wishlists', () => {
+    const album = { mbid: MBID, artistName: 'Massive Attack', albumTitle: 'Mezzanine' };
+    const byName = { artistName: 'Björk', albumTitle: 'Vespertine' };
+    const sam = { ...SAM, wishlistOnly: true };
+    const zoe = { ...ZOE, wishlistOnly: true };
+
+    it('saves albums locally without any lookups, approvals, notifications or background activity, even after restarting', async () => {
+      const db = household();
+      const mb = { releaseGroupOf: vi.fn(), searchReleaseGroups: vi.fn() };
+      const { requests, library, lidarr } = setup({ enabled: false }, {}, mb, db);
+      lidarr.configured = false;
+      const later = clockAt('2026-12-01T10:00:00Z');
+      const saved = await requests.request(album, 2, sam);
+      expect(saved).toEqual({
+        mbid: MBID, title: album.albumTitle, artistName: album.artistName, requestedAt: '2026-12-01T10:00:00.000Z',
+        mine: true, unseen: false, wishlistOnly: true, availability: { state: 'waiting', message: 'Saved to wishlist' },
+      });
+      const named = await requests.request(byName, 2, sam);
+      const edition = await requests.request({ ...byName, releaseMbid: MBID }, 2, sam);
+      expect(new Set([saved.mbid, named.mbid, edition.mbid]).size).toBe(3);
+      later('2026-12-01T11:00:00Z');
+      expect(await requests.request(album, 2, { ...sam, askFirst: true })).toEqual(saved);
+      expect(await requests.request({ ...byName, artistName: '  BJÖRK ' }, 2, sam)).toEqual(named);
+      expect(await requests.list(sam)).toEqual([edition, named, saved]);
+      expect(await requests.list(zoe)).toEqual([]);
+      expect(await requests.list(ALEX)).toEqual([]);
+      expect(db.prepare('SELECT * FROM album_requests').all()).toEqual([]);
+      expect(db.prepare('SELECT * FROM album_request_askers').all()).toEqual([]);
+      for (const method of [...Object.values(mb), ...Object.values(lidarr), ...Object.values(library)]) {
+        if (vi.isMockFunction(method)) expect(method).not.toHaveBeenCalled();
+      }
+      const restart = setup({}, {}, mb, db);
+      await restart.requests.lookAtStart();
+      expect(await restart.requests.list(sam)).toEqual([edition, named, saved]);
+      await expect(restart.requests.approve(saved.mbid, ALEX)).rejects.toMatchObject({ status: 404 });
+      await expect(restart.requests.decline(named.mbid, ALEX)).rejects.toMatchObject({ status: 404 });
+      expect(restart.lidarr.albumByMbid).not.toHaveBeenCalled();
+      expect(restart.lidarr.queue).not.toHaveBeenCalled();
+      await restart.requests.remove(named.mbid, sam);
+      expect(await restart.requests.list(sam)).toEqual([edition, saved]);
+      expect((await restart.requests.request(byName, 2, sam)).mbid).toBe(named.mbid);
+    });
+
+    it('isolates the same album between accounts, including an admin, and drops wishes with their account', async () => {
+      const { requests, db } = setup({}, {}, {}, household());
+      const saved = await requests.request(album, 2, sam);
+      const other = await requests.request({ ...album, albumTitle: 'Other title' }, 3, zoe);
+      expect(await requests.list({ ...sam, everyone: true })).toEqual([saved]);
+      expect(await requests.list(zoe)).toEqual([other]);
+      await requests.remove(MBID, { ...sam, everyone: true });
+      expect(await requests.list(sam)).toEqual([]);
+      expect(await requests.list(zoe)).toEqual([other]);
+      new Accounts(db).remove(3);
+      expect(db.prepare('SELECT * FROM album_wishlist').all()).toEqual([]);
+    });
+
+    it('never joins, approves, polls, marks seen or removes a normal request for the same album', async () => {
+      const { requests, lidarr, db } = setup({}, {}, {}, household());
+      await requests.request(ref, 2);
+      vi.clearAllMocks();
+      const saved = await requests.request(album, 2, sam);
+      expect(await requests.list(sam)).toEqual([saved]);
+      expect(await requests.availability(MBID, undefined, true)).toEqual({ state: 'none' });
+      expect(await requests.availabilityByName(album.artistName, album.albumTitle, undefined, true)).toEqual({ state: 'none' });
+      requests.markSeen(2, [MBID], true);
+      requests.markSeen(2, undefined, true);
+      await expect(requests.approve(MBID, { ...sam, everyone: true })).rejects.toMatchObject({ status: 403 });
+      await expect(requests.decline(MBID, { ...sam, everyone: true })).rejects.toMatchObject({ status: 403 });
+      await requests.remove(MBID, sam);
+      expect(db.prepare('SELECT account_id, seen_at FROM album_request_askers').all()).toEqual([{ account_id: 2, seen_at: null }]);
+      for (const method of Object.values(lidarr)) {
+        if (vi.isMockFunction(method)) expect(method).not.toHaveBeenCalled();
+      }
+      expect(await requests.list(SAM)).toMatchObject([{ mbid: MBID, availability: { state: 'searching' } }]);
+    });
+
+    it('reports only the visible library in Discover, even if the album is already monitored elsewhere', async () => {
+      const { requests, library } = setup();
+      library.albumByMbid.mockResolvedValue({ monitored: true, albumId: 7 });
+      const seen = {
+        albumByMbid: vi.fn(async () => ({ monitored: true, albumId: 6, have: 1, total: 9 })),
+        albumIdByName: vi.fn(async () => 6),
+        album: vi.fn(async () => ({ trackCount: 9, totalTrackCount: 9 })),
+      } as unknown as LibraryView;
+      expect(await requests.availability(MBID, seen, true)).toEqual({ state: 'partial', albumId: 6, have: 1, total: 9 });
+      expect(await requests.availabilityByName(album.artistName, album.albumTitle, seen, true)).toEqual({ state: 'available', albumId: 6 });
+      expect(library.albumByMbid).not.toHaveBeenCalled();
+      expect(library.albumIdByName).not.toHaveBeenCalled();
+    });
+
+    it('withdraws prior pending requests when access changes, without losing another account’s request', async () => {
+      const { requests, db, lidarr } = setup({}, {}, {}, household());
+      const accounts = new Accounts(db);
+      await requests.request(ref, 2, { askFirst: true });
+      accounts.update(2, { requestAccess: 'wishlist' });
+      expect(await requests.list(SAM)).toMatchObject([{ mbid: MBID, wishlistOnly: true }]);
+      const saved = await requests.request(album, 2);
+      expect(await requests.list(SAM)).toEqual([saved]);
+      await expect(requests.approve(MBID)).rejects.toMatchObject({ status: 404 });
+      expect(lidarr.albumByMbid).toHaveBeenCalledTimes(1);
+      expect(lidarr.addAlbum).not.toHaveBeenCalled();
+      expect(await requests.list(ALEX)).toEqual([]);
+      accounts.update(2, { requestAccess: 'ask' });
+      expect(await requests.list(SAM)).toEqual([]);
+      await requests.request(ref, 2, { askFirst: true });
+      await requests.request(ref, 3, { askFirst: true });
+      accounts.update(2, { requestAccess: 'wishlist' });
+      expect(await requests.list(ALEX)).toMatchObject([{ approval: 'waiting', askedBy: ['Zoe'] }]);
+      await requests.approve(MBID);
+      expect(await requests.list(SAM)).toEqual([saved]);
+      expect(lidarr.addAlbum).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops an in-flight approval when its only asker changes to a wishlist', async () => {
+      const { requests, db, lidarr } = setup({}, {}, {}, household());
+      await requests.request(ref, 2, { askFirst: true });
+      lidarr.albumByMbid.mockImplementationOnce(async () => {
+        new Accounts(db).update(2, { requestAccess: 'wishlist' });
+        return lookup();
+      });
+      await expect(requests.approve(MBID)).rejects.toMatchObject({ status: 404 });
+      expect(lidarr.addAlbum).not.toHaveBeenCalled();
+      expect(lidarr.command).not.toHaveBeenCalled();
+    });
+
+    it('rechecks account access before adding an album if permission changes while fetching the defaults', async () => {
+      const { requests, db, lidarr } = setup({}, {}, {}, household());
+      lidarr.rootFolders.mockImplementationOnce(async () => {
+        new Accounts(db).update(2, { requestAccess: 'wishlist' });
+        return [{ id: 1, path: '/music', accessible: true, defaultQualityProfileId: 2, defaultMetadataProfileId: 3 }];
+      });
+      await expect(requests.request(album, 2)).rejects.toMatchObject({ status: 409 });
+      expect(lidarr.addAlbum).not.toHaveBeenCalled();
+      expect(lidarr.command).not.toHaveBeenCalled();
+      expect(await requests.request(album, 2)).toMatchObject({ wishlistOnly: true });
+      expect(lidarr.albumByMbid).toHaveBeenCalledTimes(1);
+      expect(await requests.list(ALEX)).toEqual([]);
+    });
+
+    it('rejects missing identity or display information without falling back to external lookups', async () => {
+      const { requests, lidarr } = setup({}, {}, {}, household());
+      await expect(requests.request(album, undefined, sam)).rejects.toMatchObject({ status: 403 });
+      await expect(requests.request(ref, 2, sam)).rejects.toMatchObject({ status: 400 });
+      expect(lidarr.albumByMbid).not.toHaveBeenCalled();
+    });
+  });
+
   it('keeps requests in the database, with who asked first, across restarts', async () => {
     const db = freshDb();
     db.prepare("INSERT INTO accounts (id, username, name, role, created_at) VALUES (2, 'sam', 'Sam', 'member', '2026-11-05')").run();
@@ -120,7 +268,7 @@ describe('Requests', () => {
 
   it('refuses requests when they are turned off, without asking Lidarr', async () => {
     const { requests, lidarr } = setup({ enabled: false });
-    await expect(requests.request(ref)).rejects.toMatchObject({ status: 403, message: 'Requests are turned off in Settings' });
+    await expect(requests.request(ref)).rejects.toMatchObject({ status: 403, message: 'Wishlist searches are turned off in Settings' });
     expect(lidarr.albumByMbid).not.toHaveBeenCalled();
     expect(lidarr.addAlbum).not.toHaveBeenCalled();
     expect(lidarr.command).not.toHaveBeenCalled();
@@ -144,7 +292,7 @@ describe('Requests', () => {
     const result = await requests.request(ref);
     expect(lidarr.addAlbum).toHaveBeenCalled();
     expect(lidarr.command).not.toHaveBeenCalled();
-    expect(result.availability).toEqual({ state: 'waiting', message: 'Added to Lidarr; it will search on its schedule' });
+    expect(result.availability).toEqual({ state: 'waiting', message: 'The library manager will search on its schedule' });
   });
 
   it('searches when asked again for an album already requested, even when searching right away is off', async () => {
@@ -421,7 +569,7 @@ describe('Requests', () => {
       expect(lidarr.addAlbum).toHaveBeenCalledTimes(1);
       // Its first time in Lidarr: "Search right away" decides, as for any new request.
       expect(lidarr.command).not.toHaveBeenCalled();
-      expect(sent).toMatchObject({ mine: true, availability: { state: 'waiting', message: 'Added to Lidarr; it will search on its schedule' } });
+      expect(sent).toMatchObject({ mine: true, availability: { state: 'waiting', message: 'The library manager will search on its schedule' } });
       expect(sent.approval).toBeUndefined();
       expect(await requests.list(SAM)).toMatchObject([{ mine: true, availability: { state: 'waiting' } }]);
       expect((await requests.list(SAM))[0]!.approval).toBeUndefined();

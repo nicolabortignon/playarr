@@ -1,5 +1,6 @@
 import type { Account, AccountRole, DeviceSetting, ListedAccount, RequestAccess } from '@playarr/shared';
 import type { DatabaseSync } from 'node:sqlite';
+import { lastFmKey } from '../lastfm/scrobbler.ts';
 import { listenBrainzKey } from '../listenbrainz/scrobbler.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 import { USERNAME } from './username.ts';
@@ -18,7 +19,7 @@ export interface AccountInput {
   name: string;
   role: AccountRole;
   canRequest: boolean;
-  /** How its requests go; when given it decides, and `canRequest` follows from it (true for `on` and `ask`). */
+  /** How its requests go; when given it decides, and `canRequest` follows from it (false only for `off`). */
   requestAccess?: RequestAccess;
   /** null: every source. */
   sources: number[] | null;
@@ -34,12 +35,13 @@ interface Row {
   can_request: number;
   /** With can_request: its requests wait for an admin's approval (ignored for admins). */
   ask_first: number;
+  wishlist_only: number;
   all_sources: number;
   password_hash: string | null;
   locked: string;
 }
 
-const COLUMNS = 'id, username, name, role, can_request, ask_first, all_sources, password_hash, locked';
+const COLUMNS = 'id, username, name, role, can_request, ask_first, wishlist_only, all_sources, password_hash, locked';
 const DEVICE_SETTINGS: readonly DeviceSetting[] = ['playback', 'appearance'];
 export const MIN_PASSWORD = 8;
 
@@ -125,7 +127,7 @@ export class Accounts {
     const access = forRole(input.role, input.requestAccess ?? (input.canRequest ? 'on' : 'off'));
     return this.transaction(() => {
       const { lastInsertRowid } = this.db
-        .prepare('INSERT INTO accounts (username, name, role, can_request, ask_first, all_sources, locked, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .prepare('INSERT INTO accounts (username, name, role, can_request, ask_first, wishlist_only, all_sources, locked, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(username, name, input.role, ...accessColumns(access), sources === null ? 1 : 0, lockedColumn(input.locked), new Date().toISOString());
       const id = Number(lastInsertRowid);
       this.setSources(id, sources);
@@ -145,14 +147,37 @@ export class Accounts {
     const locked = patch.locked === undefined ? row.locked : lockedColumn(patch.locked);
     return this.transaction(() => {
       this.db
-        .prepare('UPDATE accounts SET username = ?, name = ?, role = ?, can_request = ?, ask_first = ?, locked = ? WHERE id = ?')
+        .prepare('UPDATE accounts SET username = ?, name = ?, role = ?, can_request = ?, ask_first = ?, wishlist_only = ?, locked = ? WHERE id = ?')
         .run(username, name, role, ...accessColumns(access), locked, id);
+      if (access === 'wishlist' && !row.wishlist_only) {
+        // Preserve the listener's pending choices privately and withdraw them from approval.
+        this.db.prepare(`INSERT OR IGNORE INTO album_wishlist (account_id, id, title, artist_name, requested_at)
+          SELECT a.account_id, lower(r.mbid), r.title, r.artist_name, a.asked_at
+          FROM album_request_askers a JOIN album_requests r ON r.mbid = a.mbid
+          WHERE a.account_id = ? AND r.status = 'waiting'`).run(id);
+        this.db.prepare(`DELETE FROM album_request_askers WHERE account_id = ?
+          AND mbid IN (SELECT mbid FROM album_requests WHERE status = 'waiting')`).run(id);
+      }
       if (sources !== undefined) {
         this.db.prepare('UPDATE accounts SET all_sources = ? WHERE id = ?').run(sources === null ? 1 : 0, id);
         this.setSources(id, sources);
       }
       return this.get(id)!;
     });
+  }
+
+  /** Confirm the password afresh. A reset or sign-out during the asynchronous check cancels deletion. */
+  async removeSelf(id: number, sessionId: number, password: string) {
+    const hash = this.row(id)?.password_hash;
+    if (!hash || !(await verifyPassword(password, hash))) throw new AccountError('That password is incorrect', 403);
+    const current = this.row(id);
+    if (current?.password_hash !== hash || !this.db.prepare('SELECT 1 FROM sessions WHERE id = ? AND account_id = ?').get(sessionId, id)) {
+      throw new AccountError('Sign in again to delete your account', 401);
+    }
+    if (current.role === 'admin' && !this.db.prepare("SELECT 1 FROM accounts WHERE id <> ? AND role = 'admin' AND password_hash IS NOT NULL").get(id)) {
+      throw new AccountError('In Settings → Accounts, make someone you trust an admin. They must set their password before you can delete your account.', 409);
+    }
+    this.remove(id);
   }
 
   /** Remove an account with everything that's only theirs; never the last admin. */
@@ -164,7 +189,7 @@ export class Accounts {
     this.transaction(() => {
       // Playlist songs go with their playlists, sessions, setup codes and sources with the account (foreign keys).
       for (const table of ['plays', 'mixes', 'favorites', 'playlists']) this.db.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(id);
-      this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(listenBrainzKey(id));
+      this.db.prepare('DELETE FROM app_settings WHERE key IN (?, ?)').run(listenBrainzKey(id), lastFmKey(id));
       this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
     });
     this.passwords = null;
@@ -263,8 +288,9 @@ function cleanName(name: string): string {
 }
 
 /** How an account's requests go, as stored. */
-function storedAccess(row: Pick<Row, 'can_request' | 'ask_first'>): RequestAccess {
+function storedAccess(row: Pick<Row, 'can_request' | 'ask_first' | 'wishlist_only'>): RequestAccess {
   if (!row.can_request) return 'off';
+  if (row.wishlist_only) return 'wishlist';
   return row.ask_first ? 'ask' : 'on';
 }
 
@@ -286,9 +312,9 @@ function accessAfter(current: RequestAccess, canRequest: boolean | undefined): R
   return current === 'off' ? 'on' : current;
 }
 
-/** can_request and ask_first for an access. */
-function accessColumns(access: RequestAccess): [canRequest: number, askFirst: number] {
-  return [access === 'off' ? 0 : 1, access === 'ask' ? 1 : 0];
+/** Database values for an access mode. */
+function accessColumns(access: RequestAccess): [canRequest: number, askFirst: number, wishlistOnly: number] {
+  return [access === 'off' ? 0 : 1, access === 'ask' ? 1 : 0, access === 'wishlist' ? 1 : 0];
 }
 
 /** The locked settings as stored: known names, each once, in a fixed order, comma-separated. */
